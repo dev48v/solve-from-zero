@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SolveFromZero &middot; Day 84 &mdash; Protobuf wire decoder, no .proto needed</title>
+<meta name="description" content="Paste a Protocol Buffers message as hex or base64 and read its fields without the .proto file, including every reading the bytes allow and how often the first guess is wrong." />
+<style>
+  :root { --ink:#0f172a; --sub:#475569; --line:#e2e8f0; --bg:#f8fafc; --accent:#1d4ed8; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Inter",system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1152px; margin:0 auto; padding:16px; }
+  @media (min-width:768px){ .wrap { padding:24px; } }
+  header { background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 8px; }
+  h1 { font-size:19px; line-height:1.5; font-weight:900; margin:0 0 12px; }
+  @media (min-width:768px){ h1 { font-size:22px; } }
+  h2 { font-size:24px; font-weight:900; margin:0 0 8px; }
+  h3 { font-size:19px; font-weight:800; margin:20px 0 6px; }
+  p { line-height:1.6; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { font:inherit; font-size:14px; font-weight:600; padding:8px 20px; border:0; border-radius:8px; background:#f1f5f9; cursor:pointer; }
+  .tabs button.tab-active { background:#0f172a; color:#fff; }
+  .hidden { display:none; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(15,23,42,.12); padding:20px; min-width:0; }
+  .stack > * + * { margin-top:20px; }
+  .grid2 { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px){ .grid2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .lbl { font-size:12px; font-weight:800; letter-spacing:.1em; color:#64748b; margin:0 0 8px; }
+  .big { font-size:24px; font-weight:900; font-variant-numeric:tabular-nums; margin:0; }
+  .note { font-size:12.5px; color:#475569; margin:8px 0 0; line-height:1.55; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11.5px; overflow-x:auto; line-height:1.35; margin:0; white-space:pre; }
+  code { background:#f1f5f9; padding:1px 4px; border-radius:4px; font-size:.92em; }
+  .tblwrap { overflow-x:auto; }
+  table.num { border-collapse:collapse; width:100%; min-width:560px; }
+  table.num td, table.num th { padding:4px 9px; font-variant-numeric:tabular-nums; }
+  table.num th { font-size:11px; letter-spacing:.05em; color:#64748b; text-align:right; font-weight:700; }
+  table.num th:first-child, table.num td:first-child { text-align:left; }
+  table.num td { text-align:right; font-size:12.5px; border-top:1px solid var(--line); }
+  table.num td.txt { text-align:left; }
+  table.num td.mono, table.num th.mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; text-align:left; }
+  tr.here td { background:#f0fdfa; font-weight:700; }
+  tr.dim td { color:#94a3b8; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; }
+  .pill.good { background:#dcfce7; color:#166534; }
+  .pill.bad { background:#fee2e2; color:#991b1b; }
+  .ok { color:#166534; font-weight:800; }
+  .warn { color:#991b1b; font-weight:800; }
+  #selftest div { display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); align-items:start; }
+  #selftest div span.m { grid-column:2; font-size:11.5px; color:#64748b; }
+  .ctl { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+  .ctl input[type=range] { flex:1; min-width:150px; }
+  .ctl input[type=number] { width:74px; font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:7px; }
+  .ctl button { font:inherit; font-size:13px; font-weight:700; padding:6px 14px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; }
+  .ctl button.primary { background:#0f172a; color:#fff; border-color:#0f172a; }
+  textarea { width:100%; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px; line-height:1.5;
+             padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); resize:vertical; }
+  .out { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:14px; line-height:2.1;
+         background:#0f172a; color:#e2e8f0; padding:14px; border-radius:10px; overflow-x:auto; white-space:pre-wrap; word-break:break-all; }
+  .out .seg { border-radius:3px; padding:2px 0; }
+  .out .s0 { background:rgba(148,163,184,.22); }
+  .out .s1 { background:rgba(56,189,248,.26); }
+  .out .s2 { background:rgba(74,222,128,.24); }
+  .out .s3 { background:rgba(251,191,36,.26); }
+  .out .s4 { background:rgba(244,114,182,.26); }
+  .err { background:#fee2e2; color:#991b1b; border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; }
+  .step { font-size:11px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 6px; }
+  footer { border-top:1px solid var(--line); margin-top:28px; padding:18px 0 40px; font-size:13px; color:#475569; }
+  footer a { color:var(--accent); }
+  .ctl select { font:inherit; font-size:13px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  .ctl button.on { background:#0f172a; color:#fff; border-color:#0f172a; }
+  .ctl button { min-height:34px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, .hexbox:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .tree { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  .row { display:flex; gap:8px; align-items:baseline; width:100%; text-align:left; font:inherit; font-size:13px; line-height:1.5; border:0; border-top:1px solid var(--line); background:#fff; color:var(--ink); padding:6px 10px; cursor:pointer; }
+  .row:first-child { border-top:0; }
+  .row:hover { background:#f8fafc; }
+  .row.sel { background:#eff6ff; box-shadow:inset 3px 0 0 var(--accent); }
+  .row .off { flex:0 0 38px; color:#64748b; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .row .num { flex:0 0 auto; font-weight:800; font-variant-numeric:tabular-nums; }
+  .row .wt { flex:0 0 auto; font-size:10.5px; font-weight:800; letter-spacing:.04em; color:#475569; }
+  .row .v { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .amb { flex:0 0 auto; }
+  .pill.amb { background:#fef3c7; color:#854d0e; }
+  .hexbox { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:1.75; border:1px solid var(--line); border-radius:10px; padding:8px 10px; overflow-x:auto; background:#fff; }
+  .hexbox .ln { white-space:pre; }
+  .hexbox .o { color:#64748b; }
+  .hexbox .b { cursor:pointer; padding:2px 0; }
+  .hexbox .in { background:#f1f5f9; }
+  .hexbox .t { background:#cfe3fb; color:#0e3d7e; font-weight:800; }
+  .hexbox .l { background:#fddcc8; color:#7c2d12; font-weight:800; }
+  .hexbox .p { background:#c5f0e6; color:#064e3b; }
+  .hexbox .x { background:#991b1b; color:#fff; font-weight:800; }
+  .key { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:#475569; margin-right:14px; }
+  .key i { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  .rd { display:grid; grid-template-columns:112px minmax(0,1fr); gap:2px 10px; width:100%; text-align:left; font:inherit; font-size:13px; line-height:1.5; border:0; border-top:1px solid var(--line); background:none; color:var(--ink); padding:6px 4px; }
+  button.rd { cursor:pointer; }
+  button.rd:hover { background:#f8fafc; }
+  .rd b { font-weight:800; }
+  .rd .val { overflow-wrap:anywhere; }
+  .rd .why { grid-column:2; font-size:12px; color:#475569; }
+  .rd.no { color:#64748b; }
+  .rd.cur { background:#eff6ff; }
+  .sum { font-size:13px; color:#334155; margin:0 0 10px; line-height:1.55; }
+  .hint { background:#fef9c3; color:#713f12; border-radius:10px; padding:10px 12px; font-size:13px; margin-top:10px; line-height:1.55; }
+  table.wide { min-width:720px; }
+  table.num td.l, table.num th.l { text-align:left; }
+  #chart { position:relative; }
+  #chart svg { display:block; width:100%; height:auto; }
+  #tip { position:absolute; pointer-events:none; background:#0f172a; color:#fff; font-size:12px; line-height:1.45; padding:6px 9px; border-radius:7px; white-space:nowrap; display:none; }
+  details summary { cursor:pointer; font-size:13px; font-weight:700; color:var(--accent); padding:6px 0; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="kicker">SOLVEFROMZERO &middot; DAY 84</p>
+    <h1>
+      Decode Protocol Buffers without the <code>.proto</code> &mdash; and see why
+      the word <code>email</code> is also a valid message.
+    </h1>
+    <div class="tabs">
+      <button id="tabLook" class="tab-active" onclick="showTab('look')">Look</button>
+      <button id="tabUnd" onclick="showTab('und')">Understand</button>
+      <button id="tabBuild" onclick="showTab('build')">Build</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="look" class="stack">
+  <div class="card">
+    <textarea id="src" rows="3" spellcheck="false" aria-label="Message bytes as hex or base64"></textarea>
+    <div class="ctl" style="margin:10px 0 0">
+      <select id="fmt" aria-label="Input format">
+        <option value="auto">Detect format</option><option value="hex">Hex</option><option value="base64">Base64</option>
+      </select>
+      <select id="preset" aria-label="Load an example"></select>
+      <span class="sum" id="sum" style="margin:0"></span>
+    </div>
+    <div id="msgs"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Fields</h2>
+      <div class="ctl">
+        <span class="note" style="margin:0">Both fit? Prefer</span>
+        <button data-rule="page" class="on">this page's rule</button>
+        <button data-rule="text">text</button>
+        <button data-rule="message">message</button>
+      </div>
+      <div class="tree" id="tree"></div>
+      <p class="note" id="ruleNote"></p>
+    </div>
+    <div class="card">
+      <h2 id="inspHead">Selected field</h2>
+      <div id="hex" class="hexbox" tabindex="0" aria-label="Hex view of the message"></div>
+      <p style="margin:8px 0 4px">
+        <span class="key"><i style="background:#cfe3fb"></i>tag</span>
+        <span class="key"><i style="background:#fddcc8"></i>length</span>
+        <span class="key"><i style="background:#c5f0e6"></i>value</span>
+      </p>
+      <p class="sum" id="tagLine"></p>
+      <div id="reads"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>One number, in every integer type</h2>
+    <div class="ctl">
+      <label for="numIn" class="note" style="margin:0">Number</label>
+      <input id="numIn" type="text" inputmode="numeric" value="-1" style="width:200px;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px" />
+      <button data-num="-1">-1</button><button data-num="63">63</button><button data-num="64">64</button>
+      <button data-num="-2147483648">-2^31</button>
+    </div>
+    <div class="tblwrap"><table class="num" id="tNum"></table></div>
+    <p class="note" id="numNote"></p>
+  </div>
+</section>
+
+<section id="und" class="stack hidden">
+
+  <div class="card">
+    <h2>A message is a list of numbered values</h2>
+    <p class="step">STEP 1 &middot; NO NAMES ON THE WIRE</p>
+    <p>
+      When a program sends JSON, the field names travel with the data. Protocol
+      Buffers leaves them out. The names live in a separate file, the
+      <code>.proto</code>, and the bytes carry only a <b>field number</b> and a
+      value, one pair after another. That is why the format is small, and it is
+      also why a captured message looks like noise: the half that explains it is
+      in a file you may not have. This page reads what is left. Below is the
+      example from the Look tab, cut into its records.
+    </p>
+    <div class="tblwrap"><table class="num" id="tRecords"></table></div>
+    <p class="note">There is no header, no count and no checksum. The message ends when the bytes end.</p>
+  </div>
+
+  <div class="card">
+    <h2>Small numbers take fewer bytes</h2>
+    <p class="step">STEP 2 &middot; VARINTS</p>
+    <p>
+      Almost everything here is built from one trick, the <b>varint</b>. Each byte
+      holds seven bits of the number, and the eighth bit means "another byte
+      follows". The groups arrive lowest first, so <code>96 01</code> is
+      <code>0x16</code> plus <code>1 &times; 128</code>, which is 150. The encoding
+      guide says a varint takes "anywhere between one and ten bytes, with small
+      values using fewer bytes": 64 bits divided into groups of seven needs ten
+      groups. JavaScript numbers are only exact up to 2<sup>53</sup>, so this
+      decoder keeps every varint as a <code>BigInt</code>.
+    </p>
+    <div class="tblwrap"><table class="num" id="tVarint"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>The tag says which field, and how to skip it</h2>
+    <p class="step">STEP 3 &middot; FIELD NUMBER AND WIRE TYPE</p>
+    <p>
+      Every record opens with a varint called the <b>tag</b>. Its low three bits
+      are the <b>wire type</b> and the rest is the field number:
+      <code>(field_number &lt;&lt; 3) | wire_type</code>. The wire type does not
+      tell you what the value means. It tells you how many bytes to step over,
+      which is just enough for an old program to skip a field it has never heard
+      of. Three bits allow eight types but only six exist, so a 6 or a 7 is a sure
+      sign that you are not looking at a message. Field numbers run from 1 to
+      536,870,911, and <code>protoc</code> will not let you declare 19,000 to
+      19,999, which are reserved for its own use. On the wire those numbers still
+      parse, so this tool shows a warning instead of an error.
+    </p>
+    <div class="tblwrap"><table class="num" id="tWire"></table></div>
+    <div class="tblwrap" style="margin-top:14px"><table class="num" id="tTag"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>One varint, eight possible meanings</h2>
+    <p class="step">STEP 4 &middot; THE FIRST AMBIGUITY</p>
+    <p>
+      Eight declared types share wire type 0, so the same bytes answer to all of
+      them. <code>01</code> is the number 1, or <code>true</code>, or the second
+      value of an enum, or minus one. The last reading comes from <b>zigzag</b>,
+      which the <code>sint</code> types use to keep small negative numbers small:
+      0, &minus;1, 1, &minus;2 become 0, 1, 2, 3. Nothing in the bytes says that
+      zigzag was used. What the bytes can do is rule types <i>out</i>: a varint of
+      150 was not written by a <code>bool</code>. The grey cells below are those
+      cases. A parser would still accept them, and would quietly cut the number
+      down to fit.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tReadings"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Why minus one costs ten bytes</h2>
+    <p class="step">STEP 5 &middot; NEGATIVE INT32 AND SINT32</p>
+    <p>
+      An <code>int32</code> holding &minus;1 does not take one byte, or four. It
+      takes ten. Negative numbers are written as 64-bit two's complement, so the
+      top bit is always set and, in the words of the encoding guide, "all ten
+      bytes must be used". The reason is compatibility: a field can later be
+      widened to <code>int64</code> and old messages still read as &minus;1. If
+      you declare the field <code>sint32</code>, zigzag makes it a single byte. The
+      price is paid by positive numbers, which are doubled first, so 64 needs two
+      bytes as a <code>sint32</code> and one as an <code>int32</code>.
+    </p>
+    <div class="tblwrap"><table class="num" id="tNeg"></table></div>
+    <p class="note">Sizes are for the value only. Add the tag, which is one byte for fields 1 to 15.</p>
+  </div>
+
+  <div class="card">
+    <h2>Four different things share one wire type</h2>
+    <p class="step">STEP 6 &middot; LENGTH-DELIMITED FIELDS</p>
+    <p>
+      Wire type 2 is a length followed by that many bytes, and it carries
+      "string, bytes, embedded messages, packed repeated fields". Those four have
+      nothing in common except that they need a length. A decoder without the
+      schema can only test each idea: is it valid UTF-8, does it parse as a
+      message, does it split into whole varints, is it a multiple of four or
+      eight bytes? Often several tests pass. Any plain English text is also a
+      valid packed list, because every ASCII byte is a complete one-byte varint.
+      <code>bytes</code> is never wrong, and never tells you anything.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tLen"></table></div>
+    <p class="note" id="lenNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>The word "email" is a valid message</h2>
+    <p class="step">STEP 7 &middot; TEXT THAT PARSES</p>
+    <p>
+      The letter <code>e</code> is byte <code>65</code>, which as a tag means field
+      12, wire type 5: four bytes follow. Four bytes do follow: <code>mail</code>.
+      The same is true of <b>every</b> five-letter lowercase word that starts with
+      e, m or u, and of every nine-letter one that starts with a, i, q or y. Of the
+      <b data-n="words">7,776</b> words in the EFF long word list,
+      <b data-n="wordsHit">289</b> parse as a complete message
+      (<b data-n="wordsPct">3.7%</b>). Digits do it too: exactly
+      <b data-n="zipHit">10,000</b> of the 100,000 five-digit strings parse, and
+      they are the ones that start with 5. The chart is not a simulation. It counts
+      every possible string of each length, and for five random printable characters
+      the answer is <b data-n="p5">12.6%</b>.
+    </p>
+    <p class="lbl" id="chartTitle">SHARE OF RANDOM PRINTABLE ASCII STRINGS THAT PARSE AS A MESSAGE, BY LENGTH</p>
+    <div id="chart"><div id="tip"></div></div>
+    <details><summary>The same numbers as a table, with lowercase letters and real words</summary>
+      <div class="tblwrap"><table class="num" id="tChart"></table></div></details>
+    <div class="tblwrap" style="margin-top:12px"><table class="num" id="tWords"></table></div>
+    <p class="note">The peaks sit at 2, 5 and 9 because those are the lengths of one whole record: a tag plus a one-byte varint, plus four bytes, plus eight bytes. Letters <code>s</code> and <code>t</code> are the start and end of group 14, which is how <code>shut</code> gets in.</p>
+  </div>
+
+  <div class="card">
+    <h2>And some messages look like text</h2>
+    <p class="step">STEP 8 &middot; THE SAME MISTAKE, BACKWARDS</p>
+    <p>
+      So trust text when you see text? That fails in the other direction. A message
+      whose field 1 is a string starts with <code>0a</code>, which is also a
+      newline, then a length byte, then readable characters. If the length is 32 to
+      126, the length byte is a printable character as well.
+      <code>google.protobuf.StringValue</code> is exactly this message, so a
+      "printable means string" rule misreads it for <b data-n="wrapHit">98</b> of
+      the 200 text lengths from 1 to 200. Tags 4 to 15 are printable characters in
+      their own right. A one-field message using any of them can look like ordinary
+      text with nothing to give it away.
+    </p>
+    <div class="tblwrap"><table class="num" id="tTags"></table></div>
+    <p class="note" id="tagsNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>The rule this page uses, and how often it is wrong</h2>
+    <p class="step">STEP 9 &middot; MEASURING THE GUESS</p>
+    <p>
+      The rule is short. Printable UTF-8 is a string, unless it parses as a message
+      and its first byte is <code>09</code>, <code>0a</code> or <code>0d</code>,
+      because strings rarely start with a tab or a newline and field 1 does.
+      Otherwise, if it parses, it is a message; if it splits into varints that are
+      all below 16,384, it is a packed list; if nothing fits, it is bytes. The
+      other two rules differ only when text and message are both possible.
+      "Message first" is what <code>protoc --decode_raw</code> does, and its source
+      says so: "It might not be a message, but in the case of ambiguity we assume
+      it is a message."
+    </p>
+    <p>
+      For real data with known answers I used <code>descriptor.proto</code>. It is
+      the schema that describes schemas, so its compiled form contains its own
+      answer key: <b data-n="descStr">638</b> strings and
+      <b data-n="descMsg">411</b> nested messages. Message-first gets
+      <b data-n="descWrong">4</b> of the strings wrong, and one of them is
+      <code>inputType</code>.
+    </p>
+    <p class="note" style="margin:0 0 10px"><b>Rows marked synthetic are generated by this page, seeds 8401 to 8406, 2,000 samples each.</b> They show how a rule behaves on one kind of value. They do not say how common that kind is in your traffic, so there is no overall score.</p>
+    <div class="tblwrap"><table class="num wide" id="tRules"></table></div>
+    <p class="note">The packed rows are where every rule here is weak, mine included. A short list of small numbers is often printable text, or a message, by accident: <b data-n="packedPct">21.4%</b> of the lists of numbers up to 127 were misread. If you know a field is a packed list, click that reading in the Look tab.</p>
+  </div>
+
+  <div class="card">
+    <h2>What happens when a field appears twice</h2>
+    <p class="step">STEP 10 &middot; LAST ONE WINS, MERGE, AND THE UNKNOWN</p>
+    <p>
+      Repeats are legal, and what they mean depends on the schema. For a single
+      number or string "the parser accepts the last value it sees". For a nested
+      message the copies are <b>merged</b>, and merging turns out to be the same as
+      gluing the payloads together and parsing once. A packed list may be split
+      across several records, and those are glued too. Then there is the field your
+      program has never heard of. It is kept as raw bytes and written back out on
+      save, so an old service can pass a new field through without losing it.
+      Converting to JSON is one of the ways the guide lists to drop it.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tDup"></table></div>
+    <p class="note" id="unkNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>Broken input gets an offset, not a guess</h2>
+    <p class="step">STEP 11 &middot; ERRORS AND ODD SPELLINGS</p>
+    <p>
+      A truncated message is easy to over-interpret. This decoder shows the fields
+      it finished, names the offset where it stopped, and says nothing about the
+      rest. It is stricter about lengths than about spelling. The number 150 can be
+      written <code>96 01</code> or <code>96 81 00</code>, and both decode to 150,
+      so two different byte strings can be the same message. A hash of the bytes
+      cannot tell you that two messages differ. Overlong spellings are also where
+      the official parsers stop agreeing with each other.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tErr"></table></div>
+    <h3>Same bytes, two official parsers</h3>
+    <p>
+      The Python package ships two: <b>upb</b>, written in C and used by default,
+      and a <b>pure Python</b> fallback. These are measured results from version
+      7.35.1. This page follows upb, with one exception: it refuses field number 0
+      inside a group (<code>0b 00 01 0c</code>). Both Python parsers let that
+      through. <code>protoc</code> 35.1 refuses it, and so does the language guide,
+      where field numbers start at 1.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tOfficial">
+      <tr><th>bytes</th><th class="l">what is odd</th><th class="l">upb</th><th class="l">pure Python</th></tr>
+      <tr data-hex="88800001"><td class="mono">88 80 00 01</td><td class="l">field 1 = 1, with the tag padded to three bytes</td><td class="l">field 1 is set to 1</td><td class="l">field 1 is not set; the bytes are kept as an unknown field</td></tr>
+      <tr data-hex="88808080800001"><td class="mono">88 80 80 80 80 00 01</td><td class="l">the same tag padded to six bytes</td><td class="l">error</td><td class="l">accepted, unknown field</td></tr>
+      <tr data-hex="0a81808080800061"><td class="mono">0a 81 80 80 80 80 00 61</td><td class="l">a length padded to six bytes</td><td class="l">error</td><td class="l">accepted, field 1 is "a"</td></tr>
+      <tr data-hex="736563726574"><td class="mono">73 65 63 72 65 74</td><td class="l">the word <code>secret</code>: a group that is never closed, whose last value byte equals the missing end tag</td><td class="l">error</td><td class="l">accepted</td></tr>
+    </table></div>
+    <p class="note">What this page leaves out: it does not import a <code>.proto</code>, strip gRPC or length-delimited stream framing (it only warns about a gRPC prefix), know about JSON mapping, or compare several messages to infer types, which is the best way to settle a real ambiguity.</p>
+  </div>
+
+</section>
+
+<section id="build" class="stack hidden">
+  <div class="card">
+    <h2>Text to bytes</h2>
+    <p class="step">STEP 1 &middot; INPUT</p>
+    <p>
+      Hex and base64 overlap: <code>08960100</code> is a legal spelling of both. The
+      parser picks hex and reports that base64 was possible, so the person can
+      switch. An odd number of hex digits is an error, not a hint to try something
+      else.
+    </p>
+    <pre data-fn="parseInput"></pre>
+  </div>
+  <div class="card">
+    <h2>One varint, with a hard stop</h2>
+    <p class="step">STEP 2 &middot; READVARINT</p>
+    <p>
+      Two exits protect the loop: the end of the input and the byte limit. Ten
+      groups of seven bits hold 70, so the top six are cut off and reported in
+      <code>dropped</code>. <code>canonical</code> records whether this was the
+      shortest spelling.
+    </p>
+    <pre data-fn="readVarint"></pre>
+  </div>
+  <div class="card">
+    <h2>The record loop</h2>
+    <p class="step">STEP 3 &middot; STRUCTURE</p>
+    <p>
+      This is the whole structural parser. Each branch advances <code>pos</code> by
+      at least one byte or returns an error, so it cannot spin. Length-delimited
+      payloads are stepped over, never opened. Groups are the only recursion,
+      because the end of a group can only be found by reading what is inside.
+    </p>
+    <pre data-fn="parseFields"></pre>
+  </div>
+  <div class="card">
+    <h2>Every reading of a varint</h2>
+    <p class="step">STEP 4 &middot; INTEGERS</p>
+    <p>
+      No branching on "looks negative". All eight readings are computed and each one
+      carries <code>fits</code>, which is a fact about the number: could an encoder
+      for this type have written it?
+    </p>
+    <pre data-fn="readingsVarint"></pre>
+    <pre data-fn="unzigzag" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>Every reading of a length-delimited field</h2>
+    <p class="step">STEP 5 &middot; CANDIDATES</p>
+    <p>
+      Each candidate is tested on its own and keeps its evidence, including the
+      offset where it failed. The Look tab prints that evidence next to each
+      reading. The UTF-8 decoder is strict because a loose one would call more
+      binary data text.
+    </p>
+    <pre data-fn="readingsLen"></pre>
+    <pre data-fn="packedVarints" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>The guess, kept in one function</h2>
+    <p class="step">STEP 6 &middot; RANKING</p>
+    <p>
+      Everything above is fact. This function is opinion, and it is the only place
+      where opinion lives, which is what makes it possible to swap the rule and
+      measure all three on the same samples.
+    </p>
+    <pre data-fn="pickReading"></pre>
+  </div>
+  <div class="card">
+    <h2>Duplicates and unknown fields</h2>
+    <p class="step">STEP 7 &middot; WHAT A PARSER DOES NEXT</p>
+    <p>
+      Merging two copies of a submessage needs no merge code at all. Concatenate the
+      payloads and parse the result. Unknown fields are slices of the original
+      buffer, so an odd spelling survives the trip.
+    </p>
+    <pre data-fn="occurrences"></pre>
+    <pre data-fn="unknownBytes" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>Counting without sampling</h2>
+    <p class="step">STEP 8 &middot; THE CHART</p>
+    <p>
+      How many of the 95<sup>40</sup> printable strings of length 40 parse? A parse
+      never has two possible splits, so the count can be built from shorter lengths:
+      choose the first record, then multiply by the number of valid strings that fill
+      the rest. The result is exact, in <code>BigInt</code>, and takes a few
+      milliseconds.
+    </p>
+    <pre data-fn="countValid"></pre>
+  </div>
+  <div class="card">
+    <h2>Self-check</h2>
+    <p class="step">STEP 9 &middot; RUNNING NOW, IN YOUR BROWSER</p>
+    <p class="note" style="margin:0 0 10px">
+      The same engine as the tool above, checked against the examples printed in the
+      encoding guide, results recorded from the reference parser, and a seeded fuzz run.
+    </p>
+    <div id="selftest"><p class="note">Checks are running.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p style="margin:0 0 8px">SolveFromZero &middot; Day 84 &middot; Protocol Buffers wire decoder.
+    Format: <a href="https://protobuf.dev/programming-guides/encoding/">protobuf.dev encoding guide</a>
+    and <a href="https://protobuf.dev/programming-guides/proto3/">language guide</a>.</p>
+  <p style="margin:0">Word list: <a href="https://www.eff.org/dice">EFF long word list</a>, CC BY.
+    <code>descriptor.proto</code>: Google, BSD 3-Clause. Nothing you paste leaves this page.</p>
+</footer>
+</div>
+
+<script>
+// ===== ENGINE:BEGIN =====
+// ======================================================================
+// A Protocol Buffers wire decoder that has never seen your .proto file.
+//
+// Two layers, kept apart on purpose:
+//
+//   STRUCTURE  - tags, varints, lengths, groups. The wire decides all of it,
+//                so it is either right or an error with an offset.
+//   READING    - string? bytes? message? packed? int32 or sint32? The wire
+//                does NOT decide this, so every valid answer is kept and the
+//                order they are shown in is a guess with a stated rule.
+// ======================================================================
+const ENGINE = (() => {
+
+  // Limits. The field-number range and the reserved block are from the
+  // language guide, the ten bytes from the encoding guide. The 5-byte cap on
+  // tags and lengths and the group depth are what Google's upb parser does.
+  const LIMITS = {
+    VARINT_BYTES: 10,          // ceil(64 / 7)
+    TAG_BYTES: 5,              // a tag is a 32-bit number, ceil(32 / 7)
+    LEN_BYTES: 5,              // a length is an int32
+    LEN_MAX: 2147483647,       // 2 GiB - 1
+    FIELD_MIN: 1,
+    FIELD_MAX: 536870911,      // 2^29 - 1
+    RESERVED_LO: 19000,
+    RESERVED_HI: 19999,
+    DEPTH: 100
+  };
+
+  const WIRE = [
+    { id: 0, name: "VARINT", used: "int32, int64, uint32, uint64, sint32, sint64, bool, enum" },
+    { id: 1, name: "I64",    used: "fixed64, sfixed64, double" },
+    { id: 2, name: "LEN",    used: "string, bytes, embedded messages, packed repeated fields" },
+    { id: 3, name: "SGROUP", used: "group start (deprecated)" },
+    { id: 4, name: "EGROUP", used: "group end (deprecated)" },
+    { id: 5, name: "I32",    used: "fixed32, sfixed32, float" }
+  ];
+
+  const U64 = (v) => BigInt.asUintN(64, v);
+  const hex2 = (x) => (x < 16 ? "0" : "") + x.toString(16);
+  function toHex(b, s = 0, e = b.length, sep = " ") {
+    const out = [];
+    for (let i = s; i < e; i++) out.push(hex2(b[i]));
+    return out.join(sep);
+  }
+
+  // ------------------------------------------------------- text -> bytes
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+  function fromHex(text) {
+    const t = text.replace(/\\x|0x/gi, " ").replace(/[\s,:;]+/g, "");
+    const bad = t.search(/[^0-9a-f]/i);
+    if (bad >= 0) return { ok: false, error: "'" + t[bad] + "' is not a hex digit" };
+    if (t.length % 2) return { ok: false, error: t.length + " hex digits is an odd number, so the last byte is missing a half" };
+    const b = new Uint8Array(t.length / 2);
+    for (let i = 0; i < b.length; i++) b[i] = parseInt(t.substr(2 * i, 2), 16);
+    return { ok: true, bytes: b };
+  }
+
+  function fromBase64(text) {
+    let t = text.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+    const body = t.replace(/={1,2}$/, "");
+    const bad = [...body].findIndex((c) => B64.indexOf(c) < 0);
+    if (bad >= 0) return { ok: false, error: "'" + body[bad] + "' is not a base64 character" };
+    if (body.length % 4 === 1) return { ok: false, error: body.length + " base64 characters cannot be a whole number of bytes" };
+    if (t.length !== body.length && t.length % 4) return { ok: false, error: "the = padding does not match the length" };
+    const b = new Uint8Array(Math.floor(body.length * 6 / 8));
+    let acc = 0, bits = 0, n = 0;
+    for (const c of body) {
+      acc = ((acc << 6) | B64.indexOf(c)) & 0xffff; bits += 6;
+      if (bits >= 8) { bits -= 8; b[n++] = (acc >> bits) & 255; }
+    }
+    return { ok: true, bytes: b };
+  }
+
+  // "auto" prefers hex, and SAYS so when the same characters are base64 too
+  function parseInput(text, mode = "auto") {
+    const h = fromHex(text), b = fromBase64(text);
+    if (mode === "hex") return Object.assign({ format: "hex", note: "" }, h);
+    if (mode === "base64") return Object.assign({ format: "base64", note: "" }, b);
+    if (h.ok) return { ok: true, bytes: h.bytes, format: "hex", also: b.ok && h.bytes.length > 0 };
+    if (/^[\s0-9a-f]+$/i.test(text)) return { ok: false, format: "hex", error: h.error + ". If this is base64, say so in the format box" };
+    if (b.ok) return { ok: true, bytes: b.bytes, format: "base64", also: false };
+    return { ok: false, format: "?", error: "not hex (" + h.error + ") and not base64 (" + b.error + ")" };
+  }
+
+  // ------------------------------------------------------------- varints
+  // Low 7 bits of each byte are payload, least significant group first; the
+  // top bit says "another byte follows". Never reads at or past `end`, never
+  // loops more than `maxBytes` times.
+  function readVarint(b, pos, end, maxBytes = LIMITS.VARINT_BYTES) {
+    let value = 0n, n = 0;
+    for (;;) {
+      if (pos + n >= end) return { err: "TRUNCATED", n };
+      const byte = b[pos + n];
+      value |= BigInt(byte & 0x7f) << BigInt(7 * n);
+      n += 1;
+      if (byte < 0x80) break;
+      if (n === maxBytes) return { err: "TOO_LONG", n };
+    }
+    const kept = U64(value);                 // ten groups hold 70 bits; six fall off
+    const dropped = kept !== value;
+    return { value: kept, n, dropped, canonical: !dropped && n === varintSize(kept) };
+  }
+
+  function varintSize(v) {
+    let n = 1;
+    for (v = U64(v) >> 7n; v > 0n; v >>= 7n) n += 1;
+    return n;
+  }
+  function encodeVarint(v) {
+    const out = [];
+    v = U64(BigInt(v));
+    while (v > 0x7fn) { out.push(Number(v & 0x7fn) | 0x80); v >>= 7n; }
+    out.push(Number(v));
+    return out;
+  }
+  const zigzag = (n) => { n = BigInt(n); return n >= 0n ? 2n * n : -2n * n - 1n; };
+  const unzigzag = (u) => (u >> 1n) ^ -(u & 1n);
+
+  // ----------------------------------------------------------- structure
+  function fail(st, code, offset, text, pos) {
+    st.error = { code, offset, text };
+    return pos;
+  }
+
+  // Reads (tag, value) records until `end`, or until the EGROUP that closes
+  // `group`. Everything before a failure stays in `out`; nothing after it is
+  // guessed at.
+  function parseFields(st, pos, end, group, out) {
+    const b = st.b;
+    while (pos < end) {
+      const at = pos;
+      const tag = readVarint(b, pos, end, LIMITS.TAG_BYTES);
+      if (tag.err === "TRUNCATED")
+        return fail(st, "TRUNCATED_TAG", at, "the tag starting here never ends: its last byte, at offset " + (end - 1) + ", still says another byte follows", pos);
+      if (tag.err)
+        return fail(st, "TAG_TOO_LONG", at, "the tag starting here is longer than " + LIMITS.TAG_BYTES + " bytes", pos);
+      if (tag.value > 0xffffffffn)
+        return fail(st, "TAG_OUT_OF_RANGE", at, "this tag decodes to " + tag.value + ", which does not fit in 32 bits", pos);
+      const t = Number(tag.value), wire = t % 8, field = (t - wire) / 8;
+      if (field < LIMITS.FIELD_MIN)
+        return fail(st, "FIELD_ZERO", at, "this tag says field number 0, and field numbers start at 1", pos);
+      if (wire > 5)
+        return fail(st, "BAD_WIRE_TYPE", at, "this tag says field " + field + " with wire type " + wire + ", and only 0 to 5 exist", pos);
+      pos += tag.n;
+
+      if (wire === 4) {
+        if (!group)
+          return fail(st, "UNEXPECTED_EGROUP", at, "an end-group tag for field " + field + ", but no group is open", pos);
+        if (group.field !== field)
+          return fail(st, "EGROUP_MISMATCH", at, "an end-group tag for field " + field + ", but the open group is field " + group.field, pos);
+        group.valEnd = at; group.end = pos;
+        return pos;
+      }
+
+      const f = { field, wire, start: at, tagEnd: pos, tagCanonical: tag.canonical, valStart: pos, valEnd: pos, end: pos };
+
+      if (wire === 0) {
+        const v = readVarint(b, pos, end);
+        if (v.err === "TRUNCATED")
+          return fail(st, "TRUNCATED_VARINT", pos, "field " + field + " needs a varint here, but the input ends at offset " + end + " before it does", pos);
+        if (v.err)
+          return fail(st, "VARINT_TOO_LONG", pos, "field " + field + ": ten bytes and the varint still says another follows; ten is the maximum", pos);
+        f.raw = v.value; f.canonical = v.canonical; f.dropped = v.dropped;
+        pos += v.n;
+      } else if (wire === 1 || wire === 5) {
+        const need = wire === 1 ? 8 : 4;
+        if (end - pos < need)
+          return fail(st, "TRUNCATED_FIXED", pos, "field " + field + " (" + WIRE[wire].name + ") needs " + need + " bytes, but only " + (end - pos) + " remain", pos);
+        pos += need;
+      } else if (wire === 2) {
+        const len = readVarint(b, pos, end, LIMITS.LEN_BYTES);
+        if (len.err === "TRUNCATED")
+          return fail(st, "TRUNCATED_LENGTH", pos, "field " + field + " needs a length here, but the input ends at offset " + end + " before it does", pos);
+        if (len.err || len.value > BigInt(LIMITS.LEN_MAX))
+          return fail(st, "LENGTH_TOO_BIG", pos, "field " + field + " has a length that does not fit in an int32", pos);
+        const n = Number(len.value);
+        f.lenCanonical = len.canonical; f.valStart = pos + len.n;
+        if (n > end - f.valStart)
+          return fail(st, "LENGTH_PAST_END", pos, "field " + field + " says " + n + " bytes follow, but only " + (end - f.valStart) + " remain", pos);
+        pos = f.valStart + n;
+      } else {                                                    // SGROUP
+        if (st.depth === LIMITS.DEPTH)
+          return fail(st, "TOO_DEEP", at, "more than " + LIMITS.DEPTH + " groups inside each other", pos);
+        f.children = [];
+        out.push(f);
+        st.depth += 1;
+        pos = parseFields(st, pos, end, f, f.children);
+        st.depth -= 1;
+        if (st.error) { f.valEnd = f.end = pos; f.broken = true; return pos; }
+        continue;
+      }
+      f.valEnd = f.end = pos;
+      out.push(f);
+    }
+    if (group)
+      return fail(st, "GROUP_UNCLOSED", group.start, "the group opened here as field " + group.field + " is never closed", pos);
+    return pos;
+  }
+
+  function parseMessage(b, start = 0, end = b.length) {
+    const st = { b, error: null, depth: 0 }, fields = [];
+    const stop = parseFields(st, start, end, null, fields);
+    return { ok: st.error === null, fields, error: st.error, stop };
+  }
+
+  // ------------------------------------------------- one varint, 8 readings
+  // `fits` = an encoder for that type could have written this number. When it
+  // is false a parser still accepts the bytes and silently cuts them down.
+  function readingsVarint(raw) {
+    const s64 = BigInt.asIntN(64, raw), low = BigInt.asUintN(32, raw), s32 = BigInt.asIntN(32, raw);
+    const in32 = s64 === s32, inU32 = raw === low;
+    return [
+      { type: "uint64", value: raw,            fits: true },
+      { type: "int64",  value: s64,            fits: true },
+      { type: "sint64", value: unzigzag(raw),  fits: true },
+      { type: "uint32", value: low,            fits: inU32 },
+      { type: "int32",  value: s32,            fits: in32 },
+      { type: "sint32", value: unzigzag(low),  fits: inU32 },
+      { type: "bool",   value: raw !== 0n,     fits: raw < 2n },
+      { type: "enum",   value: s32,            fits: in32 }
+    ];
+  }
+
+  // shortest decimal that rounds back to the same float32
+  function float32Text(x) {
+    if (!Number.isFinite(x) || Object.is(x, -0)) return Object.is(x, -0) ? "-0" : String(x);
+    for (let p = 1; p <= 9; p++) {
+      const s = Number(x.toPrecision(p));
+      if (Math.fround(s) === x) return String(s);
+    }
+    return String(x);
+  }
+  function readingsFixed(b, s, e) {
+    const dv = new DataView(b.buffer, b.byteOffset + s, e - s);     // little-endian
+    if (e - s === 4) return [
+      { type: "fixed32",  value: String(dv.getUint32(0, true)) },
+      { type: "sfixed32", value: String(dv.getInt32(0, true)) },
+      { type: "float",    value: float32Text(dv.getFloat32(0, true)) }
+    ];
+    const d = dv.getFloat64(0, true);
+    return [
+      { type: "fixed64",  value: String(dv.getBigUint64(0, true)) },
+      { type: "sfixed64", value: String(dv.getBigInt64(0, true)) },
+      { type: "double",   value: Object.is(d, -0) ? "-0" : String(d) }
+    ];
+  }
+
+  // ---------------------------------------------- one LEN field, 6 readings
+  // Strict UTF-8: no overlong forms, no surrogates, nothing past U+10FFFF.
+  // `printable` also bans control characters other than tab, LF and CR.
+  function decodeUtf8(b, s, e) {
+    let text = "", printable = true;
+    for (let i = s; i < e;) {
+      const c = b[i];
+      const n = c < 0x80 ? 1 : c >= 0xc2 && c < 0xe0 ? 2 : c >= 0xe0 && c < 0xf0 ? 3 : c >= 0xf0 && c < 0xf5 ? 4 : 0;
+      if (n === 0 || i + n > e) return { ok: false, printable: false, text: "", at: i };
+      let cp = n === 1 ? c : c & (0xff >> (n + 1));
+      for (let k = 1; k < n; k++) {
+        if ((b[i + k] & 0xc0) !== 0x80) return { ok: false, printable: false, text: "", at: i };
+        cp = (cp << 6) | (b[i + k] & 0x3f);
+      }
+      if ((n === 3 && (cp < 0x800 || (cp >= 0xd800 && cp < 0xe000))) || (n === 4 && (cp < 0x10000 || cp > 0x10ffff)))
+        return { ok: false, printable: false, text: "", at: i };
+      if ((cp < 32 && cp !== 9 && cp !== 10 && cp !== 13) || (cp > 126 && cp < 160)) printable = false;
+      text += String.fromCodePoint(cp);
+      i += n;
+    }
+    return { ok: true, printable, text, at: -1 };
+  }
+
+  function packedVarints(b, s, e) {
+    const values = [];
+    let canonical = true;
+    for (let pos = s; pos < e;) {
+      const v = readVarint(b, pos, e);
+      if (v.err) return { ok: false, values, canonical: false, at: pos };
+      if (!v.canonical) canonical = false;
+      values.push(v.value);
+      pos += v.n;
+    }
+    return { ok: true, values, canonical, at: -1 };
+  }
+
+  function readingsLen(b, s, e) {
+    const n = e - s;
+    return {
+      n,
+      string: decodeUtf8(b, s, e),
+      message: parseMessage(b, s, e),
+      packed: packedVarints(b, s, e),
+      packed32: { ok: n % 4 === 0 },
+      packed64: { ok: n % 8 === 0 },
+      bytes: { ok: true }
+    };
+  }
+
+  // ------------------------------------------------------------- the guess
+  // The only opinion in this file. Text and message can both be true; `rule`
+  // decides who wins that tie. The rest of the order is the same for all three.
+  //
+  //   "message"  it parses as a message, so call it one   (protoc --decode_raw)
+  //   "text"     it is printable, so call it a string
+  //   "page"     text wins, unless the first byte is 09, 0a or 0d: those are
+  //              tab, LF and CR, but they are also the tags of field 1
+  function pickReading(r, first, rule = "page") {
+    if (r.n === 0) return "string";
+    const text = r.string.ok && r.string.printable, msg = r.message.ok;
+    if (text && msg) {
+      if (rule === "message") return "message";
+      if (rule === "text") return "string";
+      return first === 0x09 || first === 0x0a || first === 0x0d ? "message" : "string";
+    }
+    if (text) return "string";
+    if (msg) return "message";
+    // every number below 2^14, so no varint longer than two bytes
+    if (r.packed.ok && r.packed.canonical && r.packed.values.every((v) => v < 16384n)) return "packed";
+    return "bytes";
+  }
+  const KINDS = ["string", "message", "packed", "packed32", "packed64", "bytes"];
+  function rankReadings(r, first, rule) {
+    const top = pickReading(r, first, rule);
+    return [top].concat(KINDS.filter((k) => k !== top && r[k].ok));
+  }
+  function classify(b, s, e, rule) { return pickReading(readingsLen(b, s, e), b[s], rule); }
+
+  // structure + guess = the tree on screen. `forced` maps a payload's start
+  // offset to the reading a person chose instead.
+  function buildTree(b, rule = "page", forced = {}, s = 0, e = b.length, depth = 0) {
+    const m = parseMessage(b, s, e);
+    return { ok: m.ok, error: m.error, nodes: m.fields.map((f) => dress(b, f, rule, forced, depth)) };
+  }
+  function dress(b, f, rule, forced, depth) {
+    const node = { f, depth, children: [] };
+    if (f.wire === 3) {
+      node.children = f.children.map((c) => dress(b, c, rule, forced, depth + 1));
+    } else if (f.wire === 2) {
+      node.readings = readingsLen(b, f.valStart, f.valEnd);
+      node.order = rankReadings(node.readings, b[f.valStart], rule);
+      const want = forced[f.valStart];
+      node.kind = want && node.readings[want].ok ? want : node.order[0];
+      node.forced = node.kind !== node.order[0];
+      if (node.kind === "message" && depth < LIMITS.DEPTH)
+        node.children = node.readings.message.fields.map((c) => dress(b, c, rule, forced, depth + 1));
+    }
+    return node;
+  }
+
+  // --------------------------------------------- what a real parser does next
+  function concat(parts) {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+  // The same field number twice. Declared singular: the last scalar or string
+  // wins, and submessages MERGE - which is the same as gluing their payloads
+  // together. Declared repeated and packed: the payloads are glued too.
+  function occurrences(b, fields) {
+    const by = new Map();
+    for (const f of fields) {
+      if (!by.has(f.field)) by.set(f.field, []);
+      by.get(f.field).push(f);
+    }
+    return [...by].map(([field, list]) => ({
+      field, count: list.length, last: list[list.length - 1],
+      glued: list.every((f) => f.wire === 2) ? concat(list.map((f) => b.subarray(f.valStart, f.valEnd))) : null
+    }));
+  }
+  // An old program that only knows some field numbers. It keeps the rest as
+  // raw slices, byte for byte, and writes them back out.
+  function unknownBytes(b, fields, known) {
+    return concat(fields.filter((f) => known.indexOf(f.field) < 0).map((f) => b.subarray(f.start, f.end)));
+  }
+  // The same records with every varint in its shortest form.
+  function canonicalBytes(b, fields) {
+    const parts = [];
+    for (const f of fields) {
+      parts.push(encodeVarint(f.field * 8 + f.wire));
+      const body = b.subarray(f.valStart, f.valEnd);
+      if (f.wire === 0) parts.push(encodeVarint(f.raw));
+      else if (f.wire === 3) parts.push(canonicalBytes(b, f.children), encodeVarint(f.field * 8 + 4));
+      else { if (f.wire === 2) parts.push(encodeVarint(body.length)); parts.push(body); }
+    }
+    return concat(parts);
+  }
+
+  // ------------------------------------------------------------- encoding
+  function encodeField(field, type, value) {
+    const tag = (w) => encodeVarint(field * 8 + w);
+    const fixed = (n, set) => { const u = new Uint8Array(n); set(new DataView(u.buffer)); return u; };
+    switch (type) {
+      case "int32": case "int64": case "uint32": case "uint64": case "enum":
+        return concat([tag(0), encodeVarint(value)]);
+      case "sint32": case "sint64": return concat([tag(0), encodeVarint(zigzag(value))]);
+      case "bool":    return concat([tag(0), [value ? 1 : 0]]);
+      case "fixed32": return concat([tag(5), fixed(4, (d) => d.setUint32(0, Number(value), true))]);
+      case "float":   return concat([tag(5), fixed(4, (d) => d.setFloat32(0, value, true))]);
+      case "fixed64": return concat([tag(1), fixed(8, (d) => d.setBigUint64(0, U64(BigInt(value)), true))]);
+      case "double":  return concat([tag(1), fixed(8, (d) => d.setFloat64(0, value, true))]);
+      case "packed":  value = concat(value.map(encodeVarint)); break;
+      case "string":  value = new TextEncoder().encode(value); break;
+      case "group":   return concat([tag(3), value, tag(4)]);
+    }
+    return concat([tag(2), encodeVarint(value.length), value]);      // bytes, message, packed, string
+  }
+
+  // ------------------------------------------ counting accidental messages
+  // How many strings of length 0..n over `alphabet` (bytes below 0x80) parse
+  // as a message? A parse is unique, so split on the FIRST record: whatever
+  // it consumes, the rest must be a valid message itself.
+  function countValid(n, alphabet) {
+    const has = new Set(alphabet), A = BigInt(alphabet.length);
+    const tags = [0, 0, 0, 0, 0, 0, 0, 0];
+    let groups = 0n;
+    for (const c of alphabet) if (c >= 8) tags[c & 7] += 1;
+    for (const c of alphabet) if (c >= 8 && (c & 7) === 3 && has.has(c + 1)) groups += 1n;
+    const [t0, t1, t2, , , t5] = tags.map(BigInt);
+    const pow = [1n];
+    for (let i = 1; i <= n; i++) pow.push(pow[i - 1] * A);
+    const M = [1n];
+    for (let k = 1; k <= n; k++) {
+      let c = 0n;
+      if (k >= 2) c += t0 * A * M[k - 2];                                       // tag + 1-byte varint
+      if (k >= 5) c += t5 * pow[4] * M[k - 5];                                  // tag + 4 bytes
+      if (k >= 9) c += t1 * pow[8] * M[k - 9];                                  // tag + 8 bytes
+      for (const L of alphabet) if (k >= 2 + L) c += t2 * pow[L] * M[k - 2 - L]; // tag + length + L bytes
+      for (let j = 0; j + 2 <= k; j++) c += groups * M[j] * M[k - 2 - j];       // start + inside + matching end
+      M.push(c);
+    }
+    return { valid: M, total: pow };
+  }
+
+  // --------------------------------------------- a labelled corpus, for free
+  // descriptor.proto describes the format it is itself written in. So its
+  // compiled bytes hold both the questions (LEN fields) and the answers
+  // (which of them were declared string, and which message).
+  function schemaFromDescriptor(b) {
+    const types = {};
+    const text = (f) => decodeUtf8(b, f.valStart, f.valEnd).text;
+    const sub = (f) => parseMessage(b, f.valStart, f.valEnd).fields;
+    const visit = (prefix, fields) => {
+      const name = prefix + "." + text(fields.find((f) => f.field === 1));
+      types[name] = {};
+      for (const f of fields) {
+        if (f.field === 3) visit(name, sub(f));                                 // nested_type
+        if (f.field !== 2) continue;                                            // field
+        const d = {};
+        for (const g of sub(f)) {
+          if (g.field === 1) d.name = text(g);
+          if (g.field === 3) d.number = Number(g.raw);
+          if (g.field === 5) d.type = Number(g.raw);
+          if (g.field === 6) d.typeName = text(g);
+        }
+        types[name][d.number] = d;
+      }
+    };
+    const file = parseMessage(b).fields;
+    const pkg = file.find((f) => f.field === 2);
+    for (const f of file) if (f.field === 4) visit(pkg ? "." + text(pkg) : "", sub(f));
+    return types;
+  }
+  function labelled(b, types, typeName, s = 0, e = b.length, path = "", out = []) {
+    for (const f of parseMessage(b, s, e).fields) {
+      const d = types[typeName][f.field];
+      if (!d || f.wire !== 2) continue;
+      const truth = d.type === 11 ? "message" : d.type === 9 ? "string" : d.type === 12 ? "bytes" : "packed";
+      out.push({ b, s: f.valStart, e: f.valEnd, truth, path: path + d.name });
+      if (truth === "message") labelled(b, types, d.typeName, f.valStart, f.valEnd, path + d.name + ".", out);
+    }
+    return out;
+  }
+  // how many samples each of the three rules gets wrong
+  function tally(samples) {
+    const wrong = { n: samples.length, message: 0, text: 0, page: 0 };
+    for (const x of samples) {
+      const r = readingsLen(x.b, x.s, x.e);
+      for (const rule of ["message", "text", "page"])
+        if (pickReading(r, x.b[x.s], rule) !== x.truth) wrong[rule] += 1;
+    }
+    return wrong;
+  }
+
+  // ------------------------------------------------------ seeded synthetics
+  function prng(seed) {                                                         // mulberry32
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), a | 1);
+      t = (t + Math.imul(t ^ (t >>> 7), t | 61)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function synthetic(kind, count, seed, words) {
+    const rnd = prng(seed), int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      let b, truth;
+      if (kind === "map") {              // map<string, int32> entry
+        b = concat([encodeField(1, "string", words[int(0, words.length - 1)]), encodeField(2, "int32", int(1, 999999))]);
+        truth = "message";
+      } else if (kind === "timestamp") { // google.protobuf.Timestamp
+        b = concat([encodeField(1, "int64", int(1500000000, 1900000000)), encodeField(2, "int32", int(1, 999999999))]);
+        truth = "message";
+      } else if (kind === "packed127" || kind === "packed9999") {
+        const top = kind === "packed127" ? 127 : 9999;
+        b = concat(Array.from({ length: int(1, 16) }, () => encodeVarint(int(0, top))));
+        truth = "packed";
+      } else {                           // random16, random32: ids and hashes
+        b = Uint8Array.from({ length: kind === "random16" ? 16 : 32 }, () => int(0, 255));
+        truth = "bytes";
+      }
+      out.push({ b, s: 0, e: b.length, truth });
+    }
+    return out;
+  }
+
+  return {
+    LIMITS, WIRE, KINDS, toHex, fromHex, fromBase64, parseInput,
+    readVarint, varintSize, encodeVarint, zigzag, unzigzag,
+    parseFields, parseMessage, readingsVarint, float32Text, readingsFixed,
+    decodeUtf8, packedVarints, readingsLen, pickReading, rankReadings, classify,
+    buildTree, dress, concat, occurrences, unknownBytes, canonicalBytes, encodeField,
+    countValid, schemaFromDescriptor, labelled, tally, prng, synthetic
+  };
+})();
+// ===== ENGINE:END =====
+</script>
+
+<script>
+// ===== DATA:BEGIN =====
+// descriptor.proto is
+//   Protocol Buffers - Google's data interchange format
+//   Copyright 2008 Google Inc.  All rights reserved.
+//   BSD 3-Clause licence: https://github.com/protocolbuffers/protobuf/blob/main/LICENSE
+//   Provided by the copyright holders "as is", without warranty of any kind.
+// The words are EFF's long word list, 7,776 words, CC BY, https://www.eff.org/dice
+const DESC_B64 = `CiBnb29nbGUvcHJvdG9idWYvZGVzY3JpcHRvci5wcm90bxIPZ29vZ2xlLnByb3RvYnVmIlsKEUZpbGVEZXNjcmlwdG9yU2V0EjgKBGZpbGUYASADKAsyJC5nb29nbGUucHJvdG9idWYuRmlsZURlc2
+NyaXB0b3JQcm90b1IEZmlsZSoMCIDsyv8BEIHsyv8BIsUFChNGaWxlRGVzY3JpcHRvclByb3RvEhIKBG5hbWUYASABKAlSBG5hbWUSGAoHcGFja2FnZRgCIAEoCVIHcGFja2FnZRIeCgpkZXBlbmRl
+bmN5GAMgAygJUgpkZXBlbmRlbmN5EisKEXB1YmxpY19kZXBlbmRlbmN5GAogAygFUhBwdWJsaWNEZXBlbmRlbmN5EicKD3dlYWtfZGVwZW5kZW5jeRgLIAMoBVIOd2Vha0RlcGVuZGVuY3kSKwoRb3
+B0aW9uX2RlcGVuZGVuY3kYDyADKAlSEG9wdGlvbkRlcGVuZGVuY3kSQwoMbWVzc2FnZV90eXBlGAQgAygLMiAuZ29vZ2xlLnByb3RvYnVmLkRlc2NyaXB0b3JQcm90b1ILbWVzc2FnZVR5cGUSQQoJ
+ZW51bV90eXBlGAUgAygLMiQuZ29vZ2xlLnByb3RvYnVmLkVudW1EZXNjcmlwdG9yUHJvdG9SCGVudW1UeXBlEkEKB3NlcnZpY2UYBiADKAsyJy5nb29nbGUucHJvdG9idWYuU2VydmljZURlc2NyaX
+B0b3JQcm90b1IHc2VydmljZRJDCglleHRlbnNpb24YByADKAsyJS5nb29nbGUucHJvdG9idWYuRmllbGREZXNjcmlwdG9yUHJvdG9SCWV4dGVuc2lvbhI2CgdvcHRpb25zGAggASgLMhwuZ29vZ2xl
+LnByb3RvYnVmLkZpbGVPcHRpb25zUgdvcHRpb25zEkkKEHNvdXJjZV9jb2RlX2luZm8YCSABKAsyHy5nb29nbGUucHJvdG9idWYuU291cmNlQ29kZUluZm9SDnNvdXJjZUNvZGVJbmZvEhYKBnN5bn
+RheBgMIAEoCVIGc3ludGF4EjIKB2VkaXRpb24YDiABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlvblIHZWRpdGlvbiL8BgoPRGVzY3JpcHRvclByb3RvEhIKBG5hbWUYASABKAlSBG5hbWUSOwoF
+ZmllbGQYAiADKAsyJS5nb29nbGUucHJvdG9idWYuRmllbGREZXNjcmlwdG9yUHJvdG9SBWZpZWxkEkMKCWV4dGVuc2lvbhgGIAMoCzIlLmdvb2dsZS5wcm90b2J1Zi5GaWVsZERlc2NyaXB0b3JQcm
+90b1IJZXh0ZW5zaW9uEkEKC25lc3RlZF90eXBlGAMgAygLMiAuZ29vZ2xlLnByb3RvYnVmLkRlc2NyaXB0b3JQcm90b1IKbmVzdGVkVHlwZRJBCgllbnVtX3R5cGUYBCADKAsyJC5nb29nbGUucHJv
+dG9idWYuRW51bURlc2NyaXB0b3JQcm90b1IIZW51bVR5cGUSWAoPZXh0ZW5zaW9uX3JhbmdlGAUgAygLMi8uZ29vZ2xlLnByb3RvYnVmLkRlc2NyaXB0b3JQcm90by5FeHRlbnNpb25SYW5nZVIOZX
+h0ZW5zaW9uUmFuZ2USRAoKb25lb2ZfZGVjbBgIIAMoCzIlLmdvb2dsZS5wcm90b2J1Zi5PbmVvZkRlc2NyaXB0b3JQcm90b1IJb25lb2ZEZWNsEjkKB29wdGlvbnMYByABKAsyHy5nb29nbGUucHJv
+dG9idWYuTWVzc2FnZU9wdGlvbnNSB29wdGlvbnMSVQoOcmVzZXJ2ZWRfcmFuZ2UYCSADKAsyLi5nb29nbGUucHJvdG9idWYuRGVzY3JpcHRvclByb3RvLlJlc2VydmVkUmFuZ2VSDXJlc2VydmVkUm
+FuZ2USIwoNcmVzZXJ2ZWRfbmFtZRgKIAMoCVIMcmVzZXJ2ZWROYW1lEkEKCnZpc2liaWxpdHkYCyABKA4yIS5nb29nbGUucHJvdG9idWYuU3ltYm9sVmlzaWJpbGl0eVIKdmlzaWJpbGl0eRp6Cg5F
+eHRlbnNpb25SYW5nZRIUCgVzdGFydBgBIAEoBVIFc3RhcnQSEAoDZW5kGAIgASgFUgNlbmQSQAoHb3B0aW9ucxgDIAEoCzImLmdvb2dsZS5wcm90b2J1Zi5FeHRlbnNpb25SYW5nZU9wdGlvbnNSB2
+9wdGlvbnMaNwoNUmVzZXJ2ZWRSYW5nZRIUCgVzdGFydBgBIAEoBVIFc3RhcnQSEAoDZW5kGAIgASgFUgNlbmQi1AQKFUV4dGVuc2lvblJhbmdlT3B0aW9ucxJYChR1bmludGVycHJldGVkX29wdGlv
+bhjnByADKAsyJC5nb29nbGUucHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlvblITdW5pbnRlcnByZXRlZE9wdGlvbhJZCgtkZWNsYXJhdGlvbhgCIAMoCzIyLmdvb2dsZS5wcm90b2J1Zi5FeHRlbn
+Npb25SYW5nZU9wdGlvbnMuRGVjbGFyYXRpb25CA4gBAlILZGVjbGFyYXRpb24SNwoIZmVhdHVyZXMYMiABKAsyGy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldFIIZmVhdHVyZXMSbQoMdmVyaWZp
+Y2F0aW9uGAMgASgOMjguZ29vZ2xlLnByb3RvYnVmLkV4dGVuc2lvblJhbmdlT3B0aW9ucy5WZXJpZmljYXRpb25TdGF0ZToKVU5WRVJJRklFREIDiAECUgx2ZXJpZmljYXRpb24alAEKC0RlY2xhcm
+F0aW9uEhYKBm51bWJlchgBIAEoBVIGbnVtYmVyEhsKCWZ1bGxfbmFtZRgCIAEoCVIIZnVsbE5hbWUSEgoEdHlwZRgDIAEoCVIEdHlwZRIaCghyZXNlcnZlZBgFIAEoCFIIcmVzZXJ2ZWQSGgoIcmVw
+ZWF0ZWQYBiABKAhSCHJlcGVhdGVkSgQIBBAFIjQKEVZlcmlmaWNhdGlvblN0YXRlEg8KC0RFQ0xBUkFUSU9OEAASDgoKVU5WRVJJRklFRBABKgYI3gcQ5wcqCQjoBxCAgICAAiLBBgoURmllbGREZX
+NjcmlwdG9yUHJvdG8SEgoEbmFtZRgBIAEoCVIEbmFtZRIWCgZudW1iZXIYAyABKAVSBm51bWJlchJBCgVsYWJlbBgEIAEoDjIrLmdvb2dsZS5wcm90b2J1Zi5GaWVsZERlc2NyaXB0b3JQcm90by5M
+YWJlbFIFbGFiZWwSPgoEdHlwZRgFIAEoDjIqLmdvb2dsZS5wcm90b2J1Zi5GaWVsZERlc2NyaXB0b3JQcm90by5UeXBlUgR0eXBlEhsKCXR5cGVfbmFtZRgGIAEoCVIIdHlwZU5hbWUSGgoIZXh0ZW
+5kZWUYAiABKAlSCGV4dGVuZGVlEiMKDWRlZmF1bHRfdmFsdWUYByABKAlSDGRlZmF1bHRWYWx1ZRIfCgtvbmVvZl9pbmRleBgJIAEoBVIKb25lb2ZJbmRleBIbCglqc29uX25hbWUYCiABKAlSCGpz
+b25OYW1lEjcKB29wdGlvbnMYCCABKAsyHS5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zUgdvcHRpb25zEicKD3Byb3RvM19vcHRpb25hbBgRIAEoCFIOcHJvdG8zT3B0aW9uYWwitgIKBFR5cG
+USDwoLVFlQRV9ET1VCTEUQARIOCgpUWVBFX0ZMT0FUEAISDgoKVFlQRV9JTlQ2NBADEg8KC1RZUEVfVUlOVDY0EAQSDgoKVFlQRV9JTlQzMhAFEhAKDFRZUEVfRklYRUQ2NBAGEhAKDFRZUEVfRklY
+RUQzMhAHEg0KCVRZUEVfQk9PTBAIEg8KC1RZUEVfU1RSSU5HEAkSDgoKVFlQRV9HUk9VUBAKEhAKDFRZUEVfTUVTU0FHRRALEg4KClRZUEVfQllURVMQDBIPCgtUWVBFX1VJTlQzMhANEg0KCVRZUE
+VfRU5VTRAOEhEKDVRZUEVfU0ZJWEVEMzIQDxIRCg1UWVBFX1NGSVhFRDY0EBASDwoLVFlQRV9TSU5UMzIQERIPCgtUWVBFX1NJTlQ2NBASIkMKBUxhYmVsEhIKDkxBQkVMX09QVElPTkFMEAESEgoO
+TEFCRUxfUkVQRUFURUQQAxISCg5MQUJFTF9SRVFVSVJFRBACImMKFE9uZW9mRGVzY3JpcHRvclByb3RvEhIKBG5hbWUYASABKAlSBG5hbWUSNwoHb3B0aW9ucxgCIAEoCzIdLmdvb2dsZS5wcm90b2
+J1Zi5PbmVvZk9wdGlvbnNSB29wdGlvbnMipgMKE0VudW1EZXNjcmlwdG9yUHJvdG8SEgoEbmFtZRgBIAEoCVIEbmFtZRI/CgV2YWx1ZRgCIAMoCzIpLmdvb2dsZS5wcm90b2J1Zi5FbnVtVmFsdWVE
+ZXNjcmlwdG9yUHJvdG9SBXZhbHVlEjYKB29wdGlvbnMYAyABKAsyHC5nb29nbGUucHJvdG9idWYuRW51bU9wdGlvbnNSB29wdGlvbnMSXQoOcmVzZXJ2ZWRfcmFuZ2UYBCADKAsyNi5nb29nbGUucH
+JvdG9idWYuRW51bURlc2NyaXB0b3JQcm90by5FbnVtUmVzZXJ2ZWRSYW5nZVINcmVzZXJ2ZWRSYW5nZRIjCg1yZXNlcnZlZF9uYW1lGAUgAygJUgxyZXNlcnZlZE5hbWUSQQoKdmlzaWJpbGl0eRgG
+IAEoDjIhLmdvb2dsZS5wcm90b2J1Zi5TeW1ib2xWaXNpYmlsaXR5Ugp2aXNpYmlsaXR5GjsKEUVudW1SZXNlcnZlZFJhbmdlEhQKBXN0YXJ0GAEgASgFUgVzdGFydBIQCgNlbmQYAiABKAVSA2VuZC
+KDAQoYRW51bVZhbHVlRGVzY3JpcHRvclByb3RvEhIKBG5hbWUYASABKAlSBG5hbWUSFgoGbnVtYmVyGAIgASgFUgZudW1iZXISOwoHb3B0aW9ucxgDIAEoCzIhLmdvb2dsZS5wcm90b2J1Zi5FbnVt
+VmFsdWVPcHRpb25zUgdvcHRpb25zIrUBChZTZXJ2aWNlRGVzY3JpcHRvclByb3RvEhIKBG5hbWUYASABKAlSBG5hbWUSPgoGbWV0aG9kGAIgAygLMiYuZ29vZ2xlLnByb3RvYnVmLk1ldGhvZERlc2
+NyaXB0b3JQcm90b1IGbWV0aG9kEjkKB29wdGlvbnMYAyABKAsyHy5nb29nbGUucHJvdG9idWYuU2VydmljZU9wdGlvbnNSB29wdGlvbnNKBAgEEAVSBnN0cmVhbSKJAgoVTWV0aG9kRGVzY3JpcHRv
+clByb3RvEhIKBG5hbWUYASABKAlSBG5hbWUSHQoKaW5wdXRfdHlwZRgCIAEoCVIJaW5wdXRUeXBlEh8KC291dHB1dF90eXBlGAMgASgJUgpvdXRwdXRUeXBlEjgKB29wdGlvbnMYBCABKAsyHi5nb2
+9nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9uc1IHb3B0aW9ucxIwChBjbGllbnRfc3RyZWFtaW5nGAUgASgIOgVmYWxzZVIPY2xpZW50U3RyZWFtaW5nEjAKEHNlcnZlcl9zdHJlYW1pbmcYBiABKAg6
+BWZhbHNlUg9zZXJ2ZXJTdHJlYW1pbmci+goKC0ZpbGVPcHRpb25zEiEKDGphdmFfcGFja2FnZRgBIAEoCVILamF2YVBhY2thZ2USMAoUamF2YV9vdXRlcl9jbGFzc25hbWUYCCABKAlSEmphdmFPdX
+RlckNsYXNzbmFtZRL5AQoTamF2YV9tdWx0aXBsZV9maWxlcxgKIAEoCDoFZmFsc2VCwQGyAb0BCOYHIOkHKrQBVGhpcyBiZWhhdmlvciBpcyBlbmFibGVkIGJ5IGRlZmF1bHQgaW4gZWRpdGlvbnMg
+MjAyNCBhbmQgYWJvdmUuIFRvIGRpc2FibGUgaXQsIHlvdSBjYW4gc2V0IGBmZWF0dXJlcy4ocGIuamF2YSkubmVzdF9pbl9maWxlX2NsYXNzID0gWUVTYCBvbiBpbmRpdmlkdWFsIG1lc3NhZ2VzLC
+BlbnVtcywgb3Igc2VydmljZXMuUhFqYXZhTXVsdGlwbGVGaWxlcxJECh1qYXZhX2dlbmVyYXRlX2VxdWFsc19hbmRfaGFzaBgUIAEoCEICGAFSGWphdmFHZW5lcmF0ZUVxdWFsc0FuZEhhc2gSOgoW
+amF2YV9zdHJpbmdfY2hlY2tfdXRmOBgbIAEoCDoFZmFsc2VSE2phdmFTdHJpbmdDaGVja1V0ZjgSUwoMb3B0aW1pemVfZm9yGAkgASgOMikuZ29vZ2xlLnByb3RvYnVmLkZpbGVPcHRpb25zLk9wdG
+ltaXplTW9kZToFU1BFRURSC29wdGltaXplRm9yEh0KCmdvX3BhY2thZ2UYCyABKAlSCWdvUGFja2FnZRI1ChNjY19nZW5lcmljX3NlcnZpY2VzGBAgASgIOgVmYWxzZVIRY2NHZW5lcmljU2Vydmlj
+ZXMSOQoVamF2YV9nZW5lcmljX3NlcnZpY2VzGBEgASgIOgVmYWxzZVITamF2YUdlbmVyaWNTZXJ2aWNlcxI1ChNweV9nZW5lcmljX3NlcnZpY2VzGBIgASgIOgVmYWxzZVIRcHlHZW5lcmljU2Vydm
+ljZXMSJQoKZGVwcmVjYXRlZBgXIAEoCDoFZmFsc2VSCmRlcHJlY2F0ZWQSLgoQY2NfZW5hYmxlX2FyZW5hcxgfIAEoCDoEdHJ1ZVIOY2NFbmFibGVBcmVuYXMSKgoRb2JqY19jbGFzc19wcmVmaXgY
+JCABKAlSD29iamNDbGFzc1ByZWZpeBIpChBjc2hhcnBfbmFtZXNwYWNlGCUgASgJUg9jc2hhcnBOYW1lc3BhY2USIQoMc3dpZnRfcHJlZml4GCcgASgJUgtzd2lmdFByZWZpeBIoChBwaHBfY2xhc3
+NfcHJlZml4GCggASgJUg5waHBDbGFzc1ByZWZpeBIjCg1waHBfbmFtZXNwYWNlGCkgASgJUgxwaHBOYW1lc3BhY2USNAoWcGhwX21ldGFkYXRhX25hbWVzcGFjZRgsIAEoCVIUcGhwTWV0YWRhdGFO
+YW1lc3BhY2USIQoMcnVieV9wYWNrYWdlGC0gASgJUgtydWJ5UGFja2FnZRI3CghmZWF0dXJlcxgyIAEoCzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0UghmZWF0dXJlcxJYChR1bmludGVycH
+JldGVkX29wdGlvbhjnByADKAsyJC5nb29nbGUucHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlvblITdW5pbnRlcnByZXRlZE9wdGlvbiI6CgxPcHRpbWl6ZU1vZGUSCQoFU1BFRUQQARINCglDT0RF
+X1NJWkUQAhIQCgxMSVRFX1JVTlRJTUUQAyoGCN4HEOcHKgkI6AcQgICAgAJKBAgqECtKBAgmECdSFHBocF9nZW5lcmljX3NlcnZpY2VzIvwDCg5NZXNzYWdlT3B0aW9ucxI8ChdtZXNzYWdlX3NldF
+93aXJlX2Zvcm1hdBgBIAEoCDoFZmFsc2VSFG1lc3NhZ2VTZXRXaXJlRm9ybWF0EkwKH25vX3N0YW5kYXJkX2Rlc2NyaXB0b3JfYWNjZXNzb3IYAiABKAg6BWZhbHNlUhxub1N0YW5kYXJkRGVzY3Jp
+cHRvckFjY2Vzc29yEiUKCmRlcHJlY2F0ZWQYAyABKAg6BWZhbHNlUgpkZXByZWNhdGVkEhsKCW1hcF9lbnRyeRgHIAEoCFIIbWFwRW50cnkSVgomZGVwcmVjYXRlZF9sZWdhY3lfanNvbl9maWVsZF
+9jb25mbGljdHMYCyABKAhCAhgBUiJkZXByZWNhdGVkTGVnYWN5SnNvbkZpZWxkQ29uZmxpY3RzEjcKCGZlYXR1cmVzGAwgASgLMhsuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXRSCGZlYXR1cmVz
+ElgKFHVuaW50ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2dsZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uUhN1bmludGVycHJldGVkT3B0aW9uKgYI3gcQ5wcqCQjoBxCAgICAAkoECA
+QQBUoECAUQBkoECAYQB0oECAgQCUoECAkQCiLODQoMRmllbGRPcHRpb25zEkEKBWN0eXBlGAEgASgOMiMuZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucy5DVHlwZToGU1RSSU5HUgVjdHlwZRIW
+CgZwYWNrZWQYAiABKAhSBnBhY2tlZBJHCgZqc3R5cGUYBiABKA4yJC5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zLkpTVHlwZToJSlNfTk9STUFMUgZqc3R5cGUSGQoEbGF6eRgFIAEoCDoFZm
+Fsc2VSBGxhenkSLgoPdW52ZXJpZmllZF9sYXp5GA8gASgIOgVmYWxzZVIOdW52ZXJpZmllZExhenkSJQoKZGVwcmVjYXRlZBgDIAEoCDoFZmFsc2VSCmRlcHJlY2F0ZWQSHQoEd2VhaxgKIAEoCDoF
+ZmFsc2VCAhgBUgR3ZWFrEigKDGRlYnVnX3JlZGFjdBgQIAEoCDoFZmFsc2VSC2RlYnVnUmVkYWN0EksKCXJldGVudGlvbhgRIAEoDjItLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuT3B0aW
+9uUmV0ZW50aW9uUglyZXRlbnRpb24SSAoHdGFyZ2V0cxgTIAMoDjIuLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuT3B0aW9uVGFyZ2V0VHlwZVIHdGFyZ2V0cxJXChBlZGl0aW9uX2RlZmF1
+bHRzGBQgAygLMiwuZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucy5FZGl0aW9uRGVmYXVsdFIPZWRpdGlvbkRlZmF1bHRzEjcKCGZlYXR1cmVzGBUgASgLMhsuZ29vZ2xlLnByb3RvYnVmLkZlYX
+R1cmVTZXRSCGZlYXR1cmVzElUKD2ZlYXR1cmVfc3VwcG9ydBgWIAEoCzIsLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuRmVhdHVyZVN1cHBvcnRSDmZlYXR1cmVTdXBwb3J0ElgKFHVuaW50
+ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2dsZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uUhN1bmludGVycHJldGVkT3B0aW9uGloKDkVkaXRpb25EZWZhdWx0EjIKB2VkaXRpb24YAy
+ABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlvblIHZWRpdGlvbhIUCgV2YWx1ZRgCIAEoCVIFdmFsdWUauwIKDkZlYXR1cmVTdXBwb3J0EkcKEmVkaXRpb25faW50cm9kdWNlZBgBIAEoDjIYLmdv
+b2dsZS5wcm90b2J1Zi5FZGl0aW9uUhFlZGl0aW9uSW50cm9kdWNlZBJHChJlZGl0aW9uX2RlcHJlY2F0ZWQYAiABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlvblIRZWRpdGlvbkRlcHJlY2F0ZW
+QSLwoTZGVwcmVjYXRpb25fd2FybmluZxgDIAEoCVISZGVwcmVjYXRpb25XYXJuaW5nEkEKD2VkaXRpb25fcmVtb3ZlZBgEIAEoDjIYLmdvb2dsZS5wcm90b2J1Zi5FZGl0aW9uUg5lZGl0aW9uUmVt
+b3ZlZBIjCg1yZW1vdmFsX2Vycm9yGAUgASgJUgxyZW1vdmFsRXJyb3IiLwoFQ1R5cGUSCgoGU1RSSU5HEAASCAoEQ09SRBABEhAKDFNUUklOR19QSUVDRRACIjUKBkpTVHlwZRINCglKU19OT1JNQU
+wQABINCglKU19TVFJJTkcQARINCglKU19OVU1CRVIQAiJVCg9PcHRpb25SZXRlbnRpb24SFQoRUkVURU5USU9OX1VOS05PV04QABIVChFSRVRFTlRJT05fUlVOVElNRRABEhQKEFJFVEVOVElPTl9T
+T1VSQ0UQAiKMAgoQT3B0aW9uVGFyZ2V0VHlwZRIXChNUQVJHRVRfVFlQRV9VTktOT1dOEAASFAoQVEFSR0VUX1RZUEVfRklMRRABEh8KG1RBUkdFVF9UWVBFX0VYVEVOU0lPTl9SQU5HRRACEhcKE1
+RBUkdFVF9UWVBFX01FU1NBR0UQAxIVChFUQVJHRVRfVFlQRV9GSUVMRBAEEhUKEVRBUkdFVF9UWVBFX09ORU9GEAUSFAoQVEFSR0VUX1RZUEVfRU5VTRAGEhoKFlRBUkdFVF9UWVBFX0VOVU1fRU5U
+UlkQBxIXChNUQVJHRVRfVFlQRV9TRVJWSUNFEAgSFgoSVEFSR0VUX1RZUEVfTUVUSE9EEAkqBgjeBxDnByoJCOgHEICAgIACSgQIBBAFSgQIEhATIrQBCgxPbmVvZk9wdGlvbnMSNwoIZmVhdHVyZX
+MYASABKAsyGy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldFIIZmVhdHVyZXMSWAoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xlLnByb3RvYnVmLlVuaW50ZXJwcmV0ZWRPcHRp
+b25SE3VuaW50ZXJwcmV0ZWRPcHRpb24qBgjeBxDnByoJCOgHEICAgIACItkCCgtFbnVtT3B0aW9ucxIfCgthbGxvd19hbGlhcxgCIAEoCFIKYWxsb3dBbGlhcxIlCgpkZXByZWNhdGVkGAMgASgIOg
+VmYWxzZVIKZGVwcmVjYXRlZBJWCiZkZXByZWNhdGVkX2xlZ2FjeV9qc29uX2ZpZWxkX2NvbmZsaWN0cxgGIAEoCEICGAFSImRlcHJlY2F0ZWRMZWdhY3lKc29uRmllbGRDb25mbGljdHMSNwoIZmVh
+dHVyZXMYByABKAsyGy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldFIIZmVhdHVyZXMSWAoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xlLnByb3RvYnVmLlVuaW50ZXJwcmV0ZW
+RPcHRpb25SE3VuaW50ZXJwcmV0ZWRPcHRpb24qBgjeBxDnByoJCOgHEICAgIACSgQIBRAGIuACChBFbnVtVmFsdWVPcHRpb25zEiUKCmRlcHJlY2F0ZWQYASABKAg6BWZhbHNlUgpkZXByZWNhdGVk
+EjcKCGZlYXR1cmVzGAIgASgLMhsuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXRSCGZlYXR1cmVzEigKDGRlYnVnX3JlZGFjdBgDIAEoCDoFZmFsc2VSC2RlYnVnUmVkYWN0ElUKD2ZlYXR1cmVfc3
+VwcG9ydBgEIAEoCzIsLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMuRmVhdHVyZVN1cHBvcnRSDmZlYXR1cmVTdXBwb3J0ElgKFHVuaW50ZXJwcmV0ZWRfb3B0aW9uGOcHIAMoCzIkLmdvb2ds
+ZS5wcm90b2J1Zi5VbmludGVycHJldGVkT3B0aW9uUhN1bmludGVycHJldGVkT3B0aW9uKgYI3gcQ5wcqCQjoBxCAgICAAiLdAQoOU2VydmljZU9wdGlvbnMSNwoIZmVhdHVyZXMYIiABKAsyGy5nb2
+9nbGUucHJvdG9idWYuRmVhdHVyZVNldFIIZmVhdHVyZXMSJQoKZGVwcmVjYXRlZBghIAEoCDoFZmFsc2VSCmRlcHJlY2F0ZWQSWAoUdW5pbnRlcnByZXRlZF9vcHRpb24Y5wcgAygLMiQuZ29vZ2xl
+LnByb3RvYnVmLlVuaW50ZXJwcmV0ZWRPcHRpb25SE3VuaW50ZXJwcmV0ZWRPcHRpb24qBgjeBxDnByoJCOgHEICAgIACIqEDCg1NZXRob2RPcHRpb25zEiUKCmRlcHJlY2F0ZWQYISABKAg6BWZhbH
+NlUgpkZXByZWNhdGVkEnEKEWlkZW1wb3RlbmN5X2xldmVsGCIgASgOMi8uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMuSWRlbXBvdGVuY3lMZXZlbDoTSURFTVBPVEVOQ1lfVU5LTk9XTlIQ
+aWRlbXBvdGVuY3lMZXZlbBI3CghmZWF0dXJlcxgjIAEoCzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0UghmZWF0dXJlcxJYChR1bmludGVycHJldGVkX29wdGlvbhjnByADKAsyJC5nb29nbG
+UucHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdGlvblITdW5pbnRlcnByZXRlZE9wdGlvbiJQChBJZGVtcG90ZW5jeUxldmVsEhcKE0lERU1QT1RFTkNZX1VOS05PV04QABITCg9OT19TSURFX0VGRkVD
+VFMQARIOCgpJREVNUE9URU5UEAIqBgjeBxDnByoJCOgHEICAgIACIpoDChNVbmludGVycHJldGVkT3B0aW9uEkEKBG5hbWUYAiADKAsyLS5nb29nbGUucHJvdG9idWYuVW5pbnRlcnByZXRlZE9wdG
+lvbi5OYW1lUGFydFIEbmFtZRIpChBpZGVudGlmaWVyX3ZhbHVlGAMgASgJUg9pZGVudGlmaWVyVmFsdWUSLAoScG9zaXRpdmVfaW50X3ZhbHVlGAQgASgEUhBwb3NpdGl2ZUludFZhbHVlEiwKEm5l
+Z2F0aXZlX2ludF92YWx1ZRgFIAEoA1IQbmVnYXRpdmVJbnRWYWx1ZRIhCgxkb3VibGVfdmFsdWUYBiABKAFSC2RvdWJsZVZhbHVlEiEKDHN0cmluZ192YWx1ZRgHIAEoDFILc3RyaW5nVmFsdWUSJw
+oPYWdncmVnYXRlX3ZhbHVlGAggASgJUg5hZ2dyZWdhdGVWYWx1ZRpKCghOYW1lUGFydBIbCgluYW1lX3BhcnQYASACKAlSCG5hbWVQYXJ0EiEKDGlzX2V4dGVuc2lvbhgCIAIoCFILaXNFeHRlbnNp
+b24irg8KCkZlYXR1cmVTZXQSkQEKDmZpZWxkX3ByZXNlbmNlGAEgASgOMikuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXQuRmllbGRQcmVzZW5jZUI/iAEBmAEEmAEBogENEghFWFBMSUNJVBiEB6
+IBDRIISU1QTElDSVQY5weiAQ0SCEVYUExJQ0lUGOgHsgEDCOgHUg1maWVsZFByZXNlbmNlEmwKCWVudW1fdHlwZRgCIAEoDjIkLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0LkVudW1UeXBlQimI
+AQGYAQaYAQGiAQsSBkNMT1NFRBiEB6IBCRIET1BFThjnB7IBAwjoB1IIZW51bVR5cGUSmAEKF3JlcGVhdGVkX2ZpZWxkX2VuY29kaW5nGAMgASgOMjEuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZX
+QuUmVwZWF0ZWRGaWVsZEVuY29kaW5nQi2IAQGYAQSYAQGiAQ0SCEVYUEFOREVEGIQHogELEgZQQUNLRUQY5weyAQMI6AdSFXJlcGVhdGVkRmllbGRFbmNvZGluZxJ+Cg91dGY4X3ZhbGlkYXRpb24Y
+BCABKA4yKi5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5VdGY4VmFsaWRhdGlvbkIpiAEBmAEEmAEBogEJEgROT05FGIQHogELEgZWRVJJRlkY5weyAQMI6AdSDnV0ZjhWYWxpZGF0aW9uEn4KEG
+1lc3NhZ2VfZW5jb2RpbmcYBSABKA4yKy5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5NZXNzYWdlRW5jb2RpbmdCJogBAZgBBJgBAaIBFBIPTEVOR1RIX1BSRUZJWEVEGIQHsgEDCOgHUg9tZXNz
+YWdlRW5jb2RpbmcSggEKC2pzb25fZm9ybWF0GAYgASgOMiYuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXQuSnNvbkZvcm1hdEI5iAEBmAEDmAEGmAEBogEXEhJMRUdBQ1lfQkVTVF9FRkZPUlQYhA
+eiAQoSBUFMTE9XGOcHsgEDCOgHUgpqc29uRm9ybWF0ErwBChRlbmZvcmNlX25hbWluZ19zdHlsZRgHIAEoDjIuLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0LkVuZm9yY2VOYW1pbmdTdHlsZUJa
+iAECmAEBmAECmAEDmAEEmAEFmAEGmAEHmAEImAEJogEREgxTVFlMRV9MRUdBQ1kYhAeiAQ4SCVNUWUxFMjAyNBjpB6IBDhIJU1RZTEUyMDI2GI9OsgEDCOkHUhJlbmZvcmNlTmFtaW5nU3R5bGUSuQ
+EKGWRlZmF1bHRfc3ltYm9sX3Zpc2liaWxpdHkYCCABKA4yRS5nb29nbGUucHJvdG9idWYuRmVhdHVyZVNldC5WaXNpYmlsaXR5RmVhdHVyZS5EZWZhdWx0U3ltYm9sVmlzaWJpbGl0eUI2iAECmAEB
+ogEPEgpFWFBPUlRfQUxMGIQHogEVEhBFWFBPUlRfVE9QX0xFVkVMGOkHsgEDCOkHUhdkZWZhdWx0U3ltYm9sVmlzaWJpbGl0eRqhAQoRVmlzaWJpbGl0eUZlYXR1cmUigQEKF0RlZmF1bHRTeW1ib2
+xWaXNpYmlsaXR5EiUKIURFRkFVTFRfU1lNQk9MX1ZJU0lCSUxJVFlfVU5LTk9XThAAEg4KCkVYUE9SVF9BTEwQARIUChBFWFBPUlRfVE9QX0xFVkVMEAISDQoJTE9DQUxfQUxMEAMSCgoGU1RSSUNU
+EARKCAgBEICAgIACIlwKDUZpZWxkUHJlc2VuY2USGgoWRklFTERfUFJFU0VOQ0VfVU5LTk9XThAAEgwKCEVYUExJQ0lUEAESDAoISU1QTElDSVQQAhITCg9MRUdBQ1lfUkVRVUlSRUQQAyI3CghFbn
+VtVHlwZRIVChFFTlVNX1RZUEVfVU5LTk9XThAAEggKBE9QRU4QARIKCgZDTE9TRUQQAiJWChVSZXBlYXRlZEZpZWxkRW5jb2RpbmcSIwofUkVQRUFURURfRklFTERfRU5DT0RJTkdfVU5LTk9XThAA
+EgoKBlBBQ0tFRBABEgwKCEVYUEFOREVEEAIiSQoOVXRmOFZhbGlkYXRpb24SGwoXVVRGOF9WQUxJREFUSU9OX1VOS05PV04QABIKCgZWRVJJRlkQAhIICgROT05FEAMiBAgBEAEiUwoPTWVzc2FnZU
+VuY29kaW5nEhwKGE1FU1NBR0VfRU5DT0RJTkdfVU5LTk9XThAAEhMKD0xFTkdUSF9QUkVGSVhFRBABEg0KCURFTElNSVRFRBACIkgKCkpzb25Gb3JtYXQSFwoTSlNPTl9GT1JNQVRfVU5LTk9XThAA
+EgkKBUFMTE9XEAESFgoSTEVHQUNZX0JFU1RfRUZGT1JUEAIiZgoSRW5mb3JjZU5hbWluZ1N0eWxlEiAKHEVORk9SQ0VfTkFNSU5HX1NUWUxFX1VOS05PV04QABINCglTVFlMRTIwMjQQARIQCgxTVF
+lMRV9MRUdBQ1kQAhINCglTVFlMRTIwMjYQAyoGCOgHEItOKgYIi04QkE4qBgiQThCRTkoGCOcHEOgHIu8DChJGZWF0dXJlU2V0RGVmYXVsdHMSWAoIZGVmYXVsdHMYASADKAsyPC5nb29nbGUucHJv
+dG9idWYuRmVhdHVyZVNldERlZmF1bHRzLkZlYXR1cmVTZXRFZGl0aW9uRGVmYXVsdFIIZGVmYXVsdHMSQQoPbWluaW11bV9lZGl0aW9uGAQgASgOMhguZ29vZ2xlLnByb3RvYnVmLkVkaXRpb25SDm
+1pbmltdW1FZGl0aW9uEkEKD21heGltdW1fZWRpdGlvbhgFIAEoDjIYLmdvb2dsZS5wcm90b2J1Zi5FZGl0aW9uUg5tYXhpbXVtRWRpdGlvbhr4AQoYRmVhdHVyZVNldEVkaXRpb25EZWZhdWx0EjIK
+B2VkaXRpb24YAyABKA4yGC5nb29nbGUucHJvdG9idWYuRWRpdGlvblIHZWRpdGlvbhJOChRvdmVycmlkYWJsZV9mZWF0dXJlcxgEIAEoCzIbLmdvb2dsZS5wcm90b2J1Zi5GZWF0dXJlU2V0UhNvdm
+VycmlkYWJsZUZlYXR1cmVzEkIKDmZpeGVkX2ZlYXR1cmVzGAUgASgLMhsuZ29vZ2xlLnByb3RvYnVmLkZlYXR1cmVTZXRSDWZpeGVkRmVhdHVyZXNKBAgBEAJKBAgCEANSCGZlYXR1cmVzIrUCCg5T
+b3VyY2VDb2RlSW5mbxJECghsb2NhdGlvbhgBIAMoCzIoLmdvb2dsZS5wcm90b2J1Zi5Tb3VyY2VDb2RlSW5mby5Mb2NhdGlvblIIbG9jYXRpb24azgEKCExvY2F0aW9uEhYKBHBhdGgYASADKAVCAh
+ABUgRwYXRoEhYKBHNwYW4YAiADKAVCAhABUgRzcGFuEikKEGxlYWRpbmdfY29tbWVudHMYAyABKAlSD2xlYWRpbmdDb21tZW50cxIrChF0cmFpbGluZ19jb21tZW50cxgEIAEoCVIQdHJhaWxpbmdD
+b21tZW50cxI6ChlsZWFkaW5nX2RldGFjaGVkX2NvbW1lbnRzGAYgAygJUhdsZWFkaW5nRGV0YWNoZWRDb21tZW50cyoMCIDsyv8BEIHsyv8BItACChFHZW5lcmF0ZWRDb2RlSW5mbxJNCgphbm5vdG
+F0aW9uGAEgAygLMi0uZ29vZ2xlLnByb3RvYnVmLkdlbmVyYXRlZENvZGVJbmZvLkFubm90YXRpb25SCmFubm90YXRpb24a6wEKCkFubm90YXRpb24SFgoEcGF0aBgBIAMoBUICEAFSBHBhdGgSHwoL
+c291cmNlX2ZpbGUYAiABKAlSCnNvdXJjZUZpbGUSFAoFYmVnaW4YAyABKAVSBWJlZ2luEhAKA2VuZBgEIAEoBVIDZW5kElIKCHNlbWFudGljGAUgASgOMjYuZ29vZ2xlLnByb3RvYnVmLkdlbmVyYX
+RlZENvZGVJbmZvLkFubm90YXRpb24uU2VtYW50aWNSCHNlbWFudGljIigKCFNlbWFudGljEggKBE5PTkUQABIHCgNTRVQQARIJCgVBTElBUxACKtECCgdFZGl0aW9uEhMKD0VESVRJT05fVU5LTk9X
+ThAAEhMKDkVESVRJT05fTEVHQUNZEIQHEhMKDkVESVRJT05fUFJPVE8yEOYHEhMKDkVESVRJT05fUFJPVE8zEOcHEhEKDEVESVRJT05fMjAyMxDoBxIRCgxFRElUSU9OXzIwMjQQ6QcSEQoMRURJVE
+lPTl8yMDI2EOoHEhUKEEVESVRJT05fVU5TVEFCTEUQj04SFwoTRURJVElPTl8xX1RFU1RfT05MWRABEhcKE0VESVRJT05fMl9URVNUX09OTFkQAhIdChdFRElUSU9OXzk5OTk3X1RFU1RfT05MWRCd
+jQYSHQoXRURJVElPTl85OTk5OF9URVNUX09OTFkQno0GEh0KF0VESVRJT05fOTk5OTlfVEVTVF9PTkxZEJ+NBhITCgtFRElUSU9OX01BWBD/////BypVChBTeW1ib2xWaXNpYmlsaXR5EhQKEFZJU0
+lCSUxJVFlfVU5TRVQQABIUChBWSVNJQklMSVRZX0xPQ0FMEAESFQoRVklTSUJJTElUWV9FWFBPUlQQAkJ+ChNjb20uZ29vZ2xlLnByb3RvYnVmQhBEZXNjcmlwdG9yUHJvdG9zSAFaLWdvb2dsZS5n
+b2xhbmcub3JnL3Byb3RvYnVmL3R5cGVzL2Rlc2NyaXB0b3JwYvgBAaICA0dQQqoCGkdvb2dsZS5Qcm90b2J1Zi5SZWZsZWN0aW9u`;
+const WORDS = `abacus abdomen abdominal abide abiding ability ablaze able abnormal abrasion abrasive abreast abridge abroad abruptly absence absentee absently
+absinthe absolute absolve abstain abstract absurd accent acclaim acclimate accompany account accuracy accurate accustom acetone achiness aching acid
+acorn acquaint acquire acre acrobat acronym acting action activate activator active activism activist activity actress acts acutely acuteness aeration
+aerobics aerosol aerospace afar affair affected affecting affection affidavit affiliate affirm affix afflicted affluent afford affront aflame afloat
+aflutter afoot afraid afterglow afterlife aftermath aftermost afternoon aged ageless agency agenda agent aggregate aghast agile agility aging agnostic
+agonize agonizing agony agreeable agreeably agreed agreeing agreement aground ahead ahoy aide aids aim ajar alabaster alarm albatross album alfalfa
+algebra algorithm alias alibi alienable alienate aliens alike alive alkaline alkalize almanac almighty almost aloe aloft aloha alone alongside aloof
+alphabet alright although altitude alto aluminum alumni always amaretto amaze amazingly amber ambiance ambiguity ambiguous ambition ambitious
+ambulance ambush amendable amendment amends amenity amiable amicably amid amigo amino amiss ammonia ammonium amnesty amniotic among amount amperage
+ample amplifier amplify amply amuck amulet amusable amused amusement amuser amusing anaconda anaerobic anagram anatomist anatomy anchor anchovy
+ancient android anemia anemic aneurism anew angelfish angelic anger angled angler angles angling angrily angriness anguished angular animal animate
+animating animation animator anime animosity ankle annex annotate announcer annoying annually annuity anointer another answering antacid antarctic
+anteater antelope antennae anthem anthill anthology antibody antics antidote antihero antiquely antiques antiquity antirust antitoxic antitrust
+antiviral antivirus antler antonym antsy anvil anybody anyhow anymore anyone anyplace anything anytime anyway anywhere aorta apache apostle appealing
+appear appease appeasing appendage appendix appetite appetizer applaud applause apple appliance applicant applied apply appointee appraisal appraiser
+apprehend approach approval approve apricot april apron aptitude aptly aqua aqueduct arbitrary arbitrate ardently area arena arguable arguably argue
+arise armadillo armband armchair armed armful armhole arming armless armoire armored armory armrest army aroma arose around arousal arrange array
+arrest arrival arrive arrogance arrogant arson art ascend ascension ascent ascertain ashamed ashen ashes ashy aside askew asleep asparagus aspect
+aspirate aspire aspirin astonish astound astride astrology astronaut astronomy astute atlantic atlas atom atonable atop atrium atrocious atrophy
+attach attain attempt attendant attendee attention attentive attest attic attire attitude attractor attribute atypical auction audacious audacity
+audible audibly audience audio audition augmented august authentic author autism autistic autograph automaker automated automatic autopilot available
+avalanche avatar avenge avenging avenue average aversion avert aviation aviator avid avoid await awaken award aware awhile awkward awning awoke awry
+axis babble babbling babied baboon backache backboard backboned backdrop backed backer backfield backfire backhand backing backlands backlash backless
+backlight backlit backlog backpack backpedal backrest backroom backshift backside backslid backspace backspin backstab backstage backtalk backtrack
+backup backward backwash backwater backyard bacon bacteria bacterium badass badge badland badly badness baffle baffling bagel bagful baggage bagged
+baggie bagginess bagging baggy bagpipe baguette baked bakery bakeshop baking balance balancing balcony balmy balsamic bamboo banana banish banister
+banjo bankable bankbook banked banker banking banknote bankroll banner bannister banshee banter barbecue barbed barbell barber barcode barge bargraph
+barista baritone barley barmaid barman barn barometer barrack barracuda barrel barrette barricade barrier barstool bartender barterer bash basically
+basics basil basin basis basket batboy batch bath baton bats battalion battered battering battery batting battle bauble bazooka blabber bladder blade
+blah blame blaming blanching blandness blank blaspheme blasphemy blast blatancy blatantly blazer blazing bleach bleak bleep blemish blend bless
+blighted blimp bling blinked blinker blinking blinks blip blissful blitz blizzard bloated bloating blob blog bloomers blooming blooper blot blouse
+blubber bluff bluish blunderer blunt blurb blurred blurry blurt blush blustery boaster boastful boasting boat bobbed bobbing bobble bobcat bobsled
+bobtail bodacious body bogged boggle bogus boil bok bolster bolt bonanza bonded bonding bondless boned bonehead boneless bonelike boney bonfire bonnet
+bonsai bonus bony boogeyman boogieman book boondocks booted booth bootie booting bootlace bootleg boots boozy borax boring borough borrower borrowing
+boss botanical botanist botany botch both bottle bottling bottom bounce bouncing bouncy bounding boundless bountiful bovine boxcar boxer boxing
+boxlike boxy breach breath breeches breeching breeder breeding breeze breezy brethren brewery brewing briar bribe brick bride bridged brigade bright
+brilliant brim bring brink brisket briskly briskness bristle brittle broadband broadcast broaden broadly broadness broadside broadways broiler
+broiling broken broker bronchial bronco bronze bronzing brook broom brought browbeat brownnose browse browsing bruising brunch brunette brunt brush
+brussels brute brutishly bubble bubbling bubbly buccaneer bucked bucket buckle buckshot buckskin bucktooth buckwheat buddhism buddhist budding buddy
+budget buffalo buffed buffer buffing buffoon buggy bulb bulge bulginess bulgur bulk bulldog bulldozer bullfight bullfrog bullhorn bullion bullish
+bullpen bullring bullseye bullwhip bully bunch bundle bungee bunion bunkbed bunkhouse bunkmate bunny bunt busboy bush busily busload bust busybody
+buzz cabana cabbage cabbie cabdriver cable caboose cache cackle cacti cactus caddie caddy cadet cadillac cadmium cage cahoots cake calamari calamity
+calcium calculate calculus caliber calibrate calm caloric calorie calzone camcorder cameo camera camisole camper campfire camping campsite campus
+canal canary cancel candied candle candy cane canine canister cannabis canned canning cannon cannot canola canon canopener canopy canteen canyon
+capable capably capacity cape capillary capital capitol capped capricorn capsize capsule caption captivate captive captivity capture caramel carat
+caravan carbon cardboard carded cardiac cardigan cardinal cardstock carefully caregiver careless caress caretaker cargo caring carless carload
+carmaker carnage carnation carnival carnivore carol carpenter carpentry carpool carport carried carrot carrousel carry cartel cartload carton cartoon
+cartridge cartwheel carve carving carwash cascade case cash casing casino casket cassette casually casualty catacomb catalog catalyst catalyze
+catapult cataract catatonic catcall catchable catcher catching catchy caterer catering catfight catfish cathedral cathouse catlike catnap catnip
+catsup cattail cattishly cattle catty catwalk caucasian caucus causal causation cause causing cauterize caution cautious cavalier cavalry caviar
+cavity cedar celery celestial celibacy celibate celtic cement census ceramics ceremony certainly certainty certified certify cesarean cesspool chafe
+chaffing chain chair chalice challenge chamber chamomile champion chance change channel chant chaos chaperone chaplain chapped chaps chapter character
+charbroil charcoal charger charging chariot charity charm charred charter charting chase chasing chaste chastise chastity chatroom chatter chatting
+chatty cheating cheddar cheek cheer cheese cheesy chef chemicals chemist chemo cherisher cherub chess chest chevron chevy chewable chewer chewing
+chewy chief chihuahua childcare childhood childish childless childlike chili chill chimp chip chirping chirpy chitchat chivalry chive chloride
+chlorine choice chokehold choking chomp chooser choosing choosy chop chosen chowder chowtime chrome chubby chuck chug chummy chump chunk churn chute
+cider cilantro cinch cinema cinnamon circle circling circular circulate circus citable citadel citation citizen citric citrus city civic civil clad
+claim clambake clammy clamor clamp clamshell clang clanking clapped clapper clapping clarify clarinet clarity clash clasp class clatter clause
+clavicle claw clay clean clear cleat cleaver cleft clench clergyman clerical clerk clever clicker client climate climatic cling clinic clinking clip
+clique cloak clobber clock clone cloning closable closure clothes clothing cloud clover clubbed clubbing clubhouse clump clumsily clumsy clunky
+clustered clutch clutter coach coagulant coastal coaster coasting coastland coastline coat coauthor cobalt cobbler cobweb cocoa coconut cod coeditor
+coerce coexist coffee cofounder cognition cognitive cogwheel coherence coherent cohesive coil coke cola cold coleslaw coliseum collage collapse collar
+collected collector collide collie collision colonial colonist colonize colony colossal colt coma come comfort comfy comic coming comma commence
+commend comment commerce commode commodity commodore common commotion commute commuting compacted compacter compactly compactor companion company
+compare compel compile comply component composed composer composite compost composure compound compress comprised computer computing comrade concave
+conceal conceded concept concerned concert conch concierge concise conclude concrete concur condense condiment condition condone conducive conductor
+conduit cone confess confetti confidant confident confider confiding configure confined confining confirm conflict conform confound confront confused
+confusing confusion congenial congested congrats congress conical conjoined conjure conjuror connected connector consensus consent console consoling
+consonant constable constant constrain constrict construct consult consumer consuming contact container contempt contend contented contently contents
+contest context contort contour contrite control contusion convene convent copartner cope copied copier copilot coping copious copper copy coral cork
+cornball cornbread corncob cornea corned corner cornfield cornflake cornhusk cornmeal cornstalk corny coronary coroner corporal corporate corral
+correct corridor corrode corroding corrosive corsage corset cortex cosigner cosmetics cosmic cosmos cosponsor cost cottage cotton couch cough could
+countable countdown counting countless country county courier covenant cover coveted coveting coyness cozily coziness cozy crabbing crabgrass crablike
+crabmeat cradle cradling crafter craftily craftsman craftwork crafty cramp cranberry crane cranial cranium crank crate crave craving crawfish crawlers
+crawling crayfish crayon crazed crazily craziness crazy creamed creamer creamlike crease creasing creatable create creation creative creature credible
+credibly credit creed creme creole crepe crept crescent crested cresting crestless crevice crewless crewman crewmate crib cricket cried crier crimp
+crimson cringe cringing crinkle crinkly crisped crisping crisply crispness crispy criteria critter croak crock crook croon crop cross crouch crouton
+crowbar crowd crown crucial crudely crudeness cruelly cruelness cruelty crumb crummiest crummy crumpet crumpled cruncher crunching crunchy crusader
+crushable crushed crusher crushing crust crux crying cryptic crystal cubbyhole cube cubical cubicle cucumber cuddle cuddly cufflink culinary culminate
+culpable culprit cultivate cultural culture cupbearer cupcake cupid cupped cupping curable curator curdle cure curfew curing curled curler curliness
+curling curly curry curse cursive cursor curtain curtly curtsy curvature curve curvy cushy cusp cussed custard custodian custody customary customer
+customize customs cut cycle cyclic cycling cyclist cylinder cymbal cytoplasm cytoplast dab dad daffodil dagger daily daintily dainty dairy daisy
+dallying dance dancing dandelion dander dandruff dandy danger dangle dangling daredevil dares daringly darkened darkening darkish darkness darkroom
+darling darn dart darwinism dash dastardly data datebook dating daughter daunting dawdler dawn daybed daybreak daycare daydream daylight daylong
+dayroom daytime dazzler dazzling deacon deafening deafness dealer dealing dealmaker dealt dean debatable debate debating debit debrief debtless debtor
+debug debunk decade decaf decal decathlon decay deceased deceit deceiver deceiving december decency decent deception deceptive decibel decidable
+decimal decimeter decipher deck declared decline decode decompose decorated decorator decoy decrease decree dedicate dedicator deduce deduct deed deem
+deepen deeply deepness deface defacing defame default defeat defection defective defendant defender defense defensive deferral deferred defiance
+defiant defile defiling define definite deflate deflation deflator deflected deflector defog deforest defraud defrost deftly defuse defy degraded
+degrading degrease degree dehydrate deity dejected delay delegate delegator delete deletion delicacy delicate delicious delighted delirious delirium
+deliverer delivery delouse delta deluge delusion deluxe demanding demeaning demeanor demise democracy democrat demote demotion demystify denatured
+deniable denial denim denote dense density dental dentist denture deny deodorant deodorize departed departure depict deplete depletion deplored deploy
+deport depose depraved depravity deprecate depress deprive depth deputize deputy derail deranged derby derived desecrate deserve deserving designate
+designed designer designing deskbound desktop deskwork desolate despair despise despite destiny destitute destruct detached detail detection detective
+detector detention detergent detest detonate detonator detoxify detract deuce devalue deviancy deviant deviate deviation deviator device devious
+devotedly devotee devotion devourer devouring devoutly dexterity dexterous diabetes diabetic diabolic diagnoses diagnosis diagram dial diameter diaper
+diaphragm diary dice dicing dictate dictation dictator difficult diffused diffuser diffusion diffusive dig dilation diligence diligent dill dilute
+dime diminish dimly dimmed dimmer dimness dimple diner dingbat dinghy dinginess dingo dingy dining dinner diocese dioxide diploma dipped dipper
+dipping directed direction directive directly directory direness dirtiness disabled disagree disallow disarm disarray disaster disband disbelief
+disburse discard discern discharge disclose discolor discount discourse discover discuss disdain disengage disfigure disgrace dish disinfect disjoin
+disk dislike disliking dislocate dislodge disloyal dismantle dismay dismiss dismount disobey disorder disown disparate disparity dispatch dispense
+dispersal dispersed disperser displace display displease disposal dispose disprove dispute disregard disrupt dissuade distance distant distaste
+distill distinct distort distract distress district distrust ditch ditto ditzy dividable divided dividend dividers dividing divinely diving divinity
+divisible divisibly division divisive divorcee dizziness dizzy doable docile dock doctrine document dodge dodgy doily doing dole dollar dollhouse
+dollop dolly dolphin domain domelike domestic dominion dominoes donated donation donator donor donut doodle doorbell doorframe doorknob doorman
+doormat doornail doorpost doorstep doorstop doorway doozy dork dormitory dorsal dosage dose dotted doubling douche dove down dowry doze drab dragging
+dragonfly dragonish dragster drainable drainage drained drainer drainpipe dramatic dramatize drank drapery drastic draw dreaded dreadful dreadlock
+dreamboat dreamily dreamland dreamless dreamlike dreamt dreamy drearily dreary drench dress drew dribble dried drier drift driller drilling drinkable
+drinking dripping drippy drivable driven driver driveway driving drizzle drizzly drone drool droop drop-down dropbox dropkick droplet dropout dropper
+drove drown drowsily drudge drum dry dubbed dubiously duchess duckbill ducking duckling ducktail ducky duct dude duffel dugout duh duke duller
+dullness duly dumping dumpling dumpster duo dupe duplex duplicate duplicity durable durably duration duress during dusk dust dutiful duty duvet dwarf
+dweeb dwelled dweller dwelling dwindle dwindling dynamic dynamite dynasty dyslexia dyslexic each eagle earache eardrum earflap earful earlobe early
+earmark earmuff earphone earpiece earplugs earring earshot earthen earthlike earthling earthly earthworm earthy earwig easeful easel easiest easily
+easiness easing eastbound eastcoast easter eastward eatable eaten eatery eating eats ebay ebony ebook ecard eccentric echo eclair eclipse ecologist
+ecology economic economist economy ecosphere ecosystem edge edginess edging edgy edition editor educated education educator eel effective effects
+efficient effort eggbeater egging eggnog eggplant eggshell egomaniac egotism egotistic either eject elaborate elastic elated elbow eldercare elderly
+eldest electable election elective elephant elevate elevating elevation elevator eleven elf eligible eligibly eliminate elite elitism elixir elk
+ellipse elliptic elm elongated elope eloquence eloquent elsewhere elude elusive elves email embargo embark embassy embattled embellish ember embezzle
+emblaze emblem embody embolism emboss embroider emcee emerald emergency emission emit emote emoticon emotion empathic empathy emperor emphases
+emphasis emphasize emphatic empirical employed employee employer emporium empower emptier emptiness empty emu enable enactment enamel enchanted
+enchilada encircle enclose enclosure encode encore encounter encourage encroach encrust encrypt endanger endeared endearing ended ending endless
+endnote endocrine endorphin endorse endowment endpoint endurable endurance enduring energetic energize energy enforced enforcer engaged engaging
+engine engorge engraved engraver engraving engross engulf enhance enigmatic enjoyable enjoyably enjoyer enjoying enjoyment enlarged enlarging
+enlighten enlisted enquirer enrage enrich enroll enslave ensnare ensure entail entangled entering entertain enticing entire entitle entity entomb
+entourage entrap entree entrench entrust entryway entwine enunciate envelope enviable enviably envious envision envoy envy enzyme epic epidemic
+epidermal epidermis epidural epilepsy epileptic epilogue epiphany episode equal equate equation equator equinox equipment equity equivocal eradicate
+erasable erased eraser erasure ergonomic errand errant erratic error erupt escalate escalator escapable escapade escapist escargot eskimo esophagus
+espionage espresso esquire essay essence essential establish estate esteemed estimate estimator estranged estrogen etching eternal eternity ethanol
+ether ethically ethics euphemism evacuate evacuee evade evaluate evaluator evaporate evasion evasive even everglade evergreen everybody everyday
+everyone evict evidence evident evil evoke evolution evolve exact exalted example excavate excavator exceeding exception excess exchange excitable
+exciting exclaim exclude excluding exclusion exclusive excretion excretory excursion excusable excusably excuse exemplary exemplify exemption
+exerciser exert exes exfoliate exhale exhaust exhume exile existing exit exodus exonerate exorcism exorcist expand expanse expansion expansive
+expectant expedited expediter expel expend expenses expensive expert expire expiring explain expletive explicit explode exploit explore exploring
+exponent exporter exposable expose exposure express expulsion exquisite extended extending extent extenuate exterior external extinct extortion
+extradite extras extrovert extrude extruding exuberant fable fabric fabulous facebook facecloth facedown faceless facelift faceplate faceted facial
+facility facing facsimile faction factoid factor factsheet factual faculty fade fading failing falcon fall false falsify fame familiar family famine
+famished fanatic fancied fanciness fancy fanfare fang fanning fantasize fantastic fantasy fascism fastball faster fasting fastness faucet favorable
+favorably favored favoring favorite fax feast federal fedora feeble feed feel feisty feline felt-tip feminine feminism feminist feminize femur fence
+fencing fender ferment fernlike ferocious ferocity ferret ferris ferry fervor fester festival festive festivity fetal fetch fever fiber fiction fiddle
+fiddling fidelity fidgeting fidgety fifteen fifth fiftieth fifty figment figure figurine filing filled filler filling film filter filth filtrate
+finale finalist finalize finally finance financial finch fineness finer finicky finished finisher finishing finite finless finlike fiscally fit five
+flaccid flagman flagpole flagship flagstick flagstone flail flakily flaky flame flammable flanked flanking flannels flap flaring flashback flashbulb
+flashcard flashily flashing flashy flask flatbed flatfoot flatly flatness flatten flattered flatterer flattery flattop flatware flatworm flavored
+flavorful flavoring flaxseed fled fleshed fleshy flick flier flight flinch fling flint flip flirt float flock flogging flop floral florist floss
+flounder flyable flyaway flyer flying flyover flypaper foam foe fog foil folic folk follicle follow fondling fondly fondness fondue font food fool
+footage football footbath footboard footer footgear foothill foothold footing footless footman footnote footpad footpath footprint footrest footsie
+footsore footwear footwork fossil foster founder founding fountain fox foyer fraction fracture fragile fragility fragment fragrance fragrant frail
+frame framing frantic fraternal frayed fraying frays freckled freckles freebase freebee freebie freedom freefall freehand freeing freeload freely
+freemason freeness freestyle freeware freeway freewill freezable freezing freight french frenzied frenzy frequency frequent fresh fretful fretted
+friction friday fridge fried friend frighten frightful frigidity frigidly frill fringe frisbee frisk fritter frivolous frolic from front frostbite
+frosted frostily frosting frostlike frosty froth frown frozen fructose frugality frugally fruit frustrate frying gab gaffe gag gainfully gaining gains
+gala gallantly galleria gallery galley gallon gallows gallstone galore galvanize gambling game gaming gamma gander gangly gangrene gangway gap garage
+garbage garden gargle garland garlic garment garnet garnish garter gas gatherer gathering gating gauging gauntlet gauze gave gawk gazing gear gecko
+geek geiger gem gender generic generous genetics genre gentile gentleman gently gents geography geologic geologist geology geometric geometry geranium
+gerbil geriatric germicide germinate germless germproof gestate gestation gesture getaway getting getup giant gibberish giblet giddily giddiness giddy
+gift gigabyte gigahertz gigantic giggle giggling giggly gigolo gilled gills gimmick girdle giveaway given giver giving gizmo gizzard glacial glacier
+glade gladiator gladly glamorous glamour glance glancing glandular glare glaring glass glaucoma glazing gleaming gleeful glider gliding glimmer
+glimpse glisten glitch glitter glitzy gloater gloating gloomily gloomy glorified glorifier glorify glorious glory gloss glove glowing glowworm glucose
+glue gluten glutinous glutton gnarly gnat goal goatskin goes goggles going goldfish goldmine goldsmith golf goliath gonad gondola gone gong good gooey
+goofball goofiness goofy google goon gopher gore gorged gorgeous gory gosling gossip gothic gotten gout gown grab graceful graceless gracious
+gradation graded grader gradient grading gradually graduate graffiti grafted grafting grain granddad grandkid grandly grandma grandpa grandson granite
+granny granola grant granular grape graph grapple grappling grasp grass gratified gratify grating gratitude gratuity gravel graveness graves graveyard
+gravitate gravity gravy gray grazing greasily greedily greedless greedy green greeter greeting grew greyhound grid grief grievance grieving grievous
+grill grimace grimacing grime griminess grimy grinch grinning grip gristle grit groggily groggy groin groom groove grooving groovy grope ground
+grouped grout grove grower growing growl grub grudge grudging grueling gruffly grumble grumbling grumbly grumpily grunge grunt guacamole guidable
+guidance guide guiding guileless guise gulf gullible gully gulp gumball gumdrop gumminess gumming gummy gurgle gurgling guru gush gusto gusty gutless
+guts gutter guy guzzler gyration habitable habitant habitat habitual hacked hacker hacking hacksaw had haggler haiku half halogen halt halved halves
+hamburger hamlet hammock hamper hamster hamstring handbag handball handbook handbrake handcart handclap handclasp handcraft handcuff handed handful
+handgrip handgun handheld handiness handiwork handlebar handled handler handling handmade handoff handpick handprint handrail handsaw handset
+handsfree handshake handstand handwash handwork handwoven handwrite handyman hangnail hangout hangover hangup hankering hankie hanky haphazard
+happening happier happiest happily happiness happy harbor hardcopy hardcore hardcover harddisk hardened hardener hardening hardhat hardhead hardiness
+hardly hardness hardship hardware hardwired hardwood hardy harmful harmless harmonica harmonics harmonize harmony harness harpist harsh harvest hash
+hassle haste hastily hastiness hasty hatbox hatchback hatchery hatchet hatching hatchling hate hatless hatred haunt haven hazard hazelnut hazily
+haziness hazing hazy headache headband headboard headcount headdress headed header headfirst headgear heading headlamp headless headlock headphone
+headpiece headrest headroom headscarf headset headsman headstand headstone headway headwear heap heat heave heavily heaviness heaving hedge hedging
+heftiness hefty helium helmet helper helpful helping helpless helpline hemlock hemstitch hence henchman henna herald herbal herbicide herbs heritage
+hermit heroics heroism herring herself hertz hesitancy hesitant hesitate hexagon hexagram hubcap huddle huddling huff hug hula hulk hull human humble
+humbling humbly humid humiliate humility humming hummus humongous humorist humorless humorous humpback humped humvee hunchback hundredth hunger
+hungrily hungry hunk hunter hunting huntress huntsman hurdle hurled hurler hurling hurray hurricane hurried hurry hurt husband hush husked huskiness
+hut hybrid hydrant hydrated hydration hydrogen hydroxide hyperlink hypertext hyphen hypnoses hypnosis hypnotic hypnotism hypnotist hypnotize hypocrisy
+hypocrite ibuprofen ice iciness icing icky icon icy idealism idealist idealize ideally idealness identical identify identity ideology idiocy idiom
+idly igloo ignition ignore iguana illicitly illusion illusive image imaginary imagines imaging imbecile imitate imitation immature immerse immersion
+imminent immobile immodest immorally immortal immovable immovably immunity immunize impaired impale impart impatient impeach impeding impending
+imperfect imperial impish implant implement implicate implicit implode implosion implosive imply impolite important importer impose imposing impotence
+impotency impotent impound imprecise imprint imprison impromptu improper improve improving improvise imprudent impulse impulsive impure impurity
+iodine iodize ion ipad iphone ipod irate irk iron irregular irrigate irritable irritably irritant irritate islamic islamist isolated isolating
+isolation isotope issue issuing italicize italics item itinerary itunes ivory ivy jab jackal jacket jackknife jackpot jailbird jailbreak jailer
+jailhouse jalapeno jam janitor january jargon jarring jasmine jaundice jaunt java jawed jawless jawline jaws jaybird jaywalker jazz jeep jeeringly
+jellied jelly jersey jester jet jiffy jigsaw jimmy jingle jingling jinx jitters jittery job jockey jockstrap jogger jogging john joining jokester
+jokingly jolliness jolly jolt jot jovial joyfully joylessly joyous joyride joystick jubilance jubilant judge judgingly judicial judiciary judo juggle
+juggling jugular juice juiciness juicy jujitsu jukebox july jumble jumbo jump junction juncture june junior juniper junkie junkman junkyard jurist
+juror jury justice justifier justify justly justness juvenile kabob kangaroo karaoke karate karma kebab keenly keenness keep keg kelp kennel kept
+kerchief kerosene kettle kick kiln kilobyte kilogram kilometer kilowatt kilt kimono kindle kindling kindly kindness kindred kinetic kinfolk king
+kinship kinsman kinswoman kissable kisser kissing kitchen kite kitten kitty kiwi kleenex knapsack knee knelt knickers knoll koala kooky kosher krypton
+kudos kung labored laborer laboring laborious labrador ladder ladies ladle ladybug ladylike lagged lagging lagoon lair lake lance landed landfall
+landfill landing landlady landless landline landlord landmark landmass landmine landowner landscape landside landslide language lankiness lanky
+lantern lapdog lapel lapped lapping laptop lard large lark lash lasso last latch late lather latitude latrine latter latticed launch launder laundry
+laurel lavender lavish laxative lazily laziness lazy lecturer left legacy legal legend legged leggings legible legibly legislate lego legroom legume
+legwarmer legwork lemon lend length lens lent leotard lesser letdown lethargic lethargy letter lettuce level leverage levers levitate levitator
+liability liable liberty librarian library licking licorice lid life lifter lifting liftoff ligament likely likeness likewise liking lilac lilly lily
+limb limeade limelight limes limit limping limpness line lingo linguini linguist lining linked linoleum linseed lint lion lip liquefy liqueur liquid
+lisp list litigate litigator litmus litter little livable lived lively liver livestock lividly living lizard lubricant lubricate lucid luckily
+luckiness luckless lucrative ludicrous lugged lukewarm lullaby lumber luminance luminous lumpiness lumping lumpish lunacy lunar lunchbox luncheon
+lunchroom lunchtime lung lurch lure luridness lurk lushly lushness luster lustfully lustily lustiness lustrous lusty luxurious luxury lying lyrically
+lyricism lyricist lyrics macarena macaroni macaw mace machine machinist magazine magenta maggot magical magician magma magnesium magnetic magnetism
+magnetize magnifier magnify magnitude magnolia mahogany maimed majestic majesty majorette majority makeover maker makeshift making malformed malt mama
+mammal mammary mammogram manager managing manatee mandarin mandate mandatory mandolin manger mangle mango mangy manhandle manhole manhood manhunt
+manicotti manicure manifesto manila mankind manlike manliness manly manmade manned mannish manor manpower mantis mantra manual many map marathon
+marauding marbled marbles marbling march mardi margarine margarita margin marigold marina marine marital maritime marlin marmalade maroon married
+marrow marry marshland marshy marsupial marvelous marxism mascot masculine mashed mashing massager masses massive mastiff matador matchbook matchbox
+matcher matching matchless material maternal maternity math mating matriarch matrimony matrix matron matted matter maturely maturing maturity mauve
+maverick maximize maximum maybe mayday mayflower moaner moaning mobile mobility mobilize mobster mocha mocker mockup modified modify modular modulator
+module moisten moistness moisture molar molasses mold molecular molecule molehill mollusk mom monastery monday monetary monetize moneybags moneyless
+moneywise mongoose mongrel monitor monkhood monogamy monogram monologue monopoly monorail monotone monotype monoxide monsieur monsoon monstrous
+monthly monument moocher moodiness moody mooing moonbeam mooned moonlight moonlike moonlit moonrise moonscape moonshine moonstone moonwalk mop morale
+morality morally morbidity morbidly morphine morphing morse mortality mortally mortician mortified mortify mortuary mosaic mossy most mothball
+mothproof motion motivate motivator motive motocross motor motto mountable mountain mounted mounting mourner mournful mouse mousiness moustache mousy
+mouth movable move movie moving mower mowing much muck mud mug mulberry mulch mule mulled mullets multiple multiply multitask multitude mumble
+mumbling mumbo mummified mummify mummy mumps munchkin mundane municipal muppet mural murkiness murky murmuring muscular museum mushily mushiness
+mushroom mushy music musket muskiness musky mustang mustard muster mustiness musty mutable mutate mutation mute mutilated mutilator mutiny mutt mutual
+muzzle myself myspace mystified mystify myth nacho nag nail name naming nanny nanometer nape napkin napped napping nappy narrow nastily nastiness
+national native nativity natural nature naturist nautical navigate navigator navy nearby nearest nearly nearness neatly neatness nebula nebulizer
+nectar negate negation negative neglector negligee negligent negotiate nemeses nemesis neon nephew nerd nervous nervy nest net neurology neuron
+neurosis neurotic neuter neutron never next nibble nickname nicotine niece nifty nimble nimbly nineteen ninetieth ninja nintendo ninth nuclear nuclei
+nucleus nugget nullify number numbing numbly numbness numeral numerate numerator numeric numerous nuptials nursery nursing nurture nutcase nutlike
+nutmeg nutrient nutshell nuttiness nutty nuzzle nylon oaf oak oasis oat obedience obedient obituary object obligate obliged oblivion oblivious oblong
+obnoxious oboe obscure obscurity observant observer observing obsessed obsession obsessive obsolete obstacle obstinate obstruct obtain obtrusive
+obtuse obvious occultist occupancy occupant occupier occupy ocean ocelot octagon octane october octopus ogle oil oink ointment okay old olive olympics
+omega omen ominous omission omit omnivore onboard oncoming ongoing onion online onlooker only onscreen onset onshore onslaught onstage onto onward
+onyx oops ooze oozy opacity opal open operable operate operating operation operative operator opium opossum opponent oppose opposing opposite
+oppressed oppressor opt opulently osmosis other otter ouch ought ounce outage outback outbid outboard outbound outbreak outburst outcast outclass
+outcome outdated outdoors outer outfield outfit outflank outgoing outgrow outhouse outing outlast outlet outline outlook outlying outmatch outmost
+outnumber outplayed outpost outpour output outrage outrank outreach outright outscore outsell outshine outshoot outsider outskirts outsmart outsource
+outspoken outtakes outthink outward outweigh outwit oval ovary oven overact overall overarch overbid overbill overbite overblown overboard overbook
+overbuilt overcast overcoat overcome overcook overcrowd overdraft overdrawn overdress overdrive overdue overeager overeater overexert overfed overfeed
+overfill overflow overfull overgrown overhand overhang overhaul overhead overhear overheat overhung overjoyed overkill overlabor overlaid overlap
+overlay overload overlook overlord overlying overnight overpass overpay overplant overplay overpower overprice overrate overreach overreact override
+overripe overrule overrun overshoot overshot oversight oversized oversleep oversold overspend overstate overstay overstep overstock overstuff
+oversweet overtake overthrow overtime overtly overtone overture overturn overuse overvalue overview overwrite owl oxford oxidant oxidation oxidize
+oxidizing oxygen oxymoron oyster ozone paced pacemaker pacific pacifier pacifism pacifist pacify padded padding paddle paddling padlock pagan pager
+paging pajamas palace palatable palm palpable palpitate paltry pampered pamperer pampers pamphlet panama pancake pancreas panda pandemic pang
+panhandle panic panning panorama panoramic panther pantomime pantry pants pantyhose paparazzi papaya paper paprika papyrus parabola parachute parade
+paradox paragraph parakeet paralegal paralyses paralysis paralyze paramedic parameter paramount parasail parasite parasitic parcel parched parchment
+pardon parish parka parking parkway parlor parmesan parole parrot parsley parsnip partake parted parting partition partly partner partridge party
+passable passably passage passcode passenger passerby passing passion passive passivism passover passport password pasta pasted pastel pastime pastor
+pastrami pasture pasty patchwork patchy paternal paternity path patience patient patio patriarch patriot patrol patronage patronize pauper pavement
+paver pavestone pavilion paving pawing payable payback paycheck payday payee payer paying payment payphone payroll pebble pebbly pecan pectin peculiar
+peddling pediatric pedicure pedigree pedometer pegboard pelican pellet pelt pelvis penalize penalty pencil pendant pending penholder penknife pennant
+penniless penny penpal pension pentagon pentagram pep perceive percent perch percolate perennial perfected perfectly perfume periscope perish perjurer
+perjury perkiness perky perm peroxide perpetual perplexed persecute persevere persuaded persuader pesky peso pessimism pessimist pester pesticide
+petal petite petition petri petroleum petted petticoat pettiness petty petunia phantom phobia phoenix phonebook phoney phonics phoniness phony
+phosphate photo phrase phrasing placard placate placidly plank planner plant plasma plaster plastic plated platform plating platinum platonic platter
+platypus plausible plausibly playable playback player playful playgroup playhouse playing playlist playmaker playmate playoff playpen playroom playset
+plaything playtime plaza pleading pleat pledge plentiful plenty plethora plexiglas pliable plod plop plot plow ploy pluck plug plunder plunging plural
+plus plutonium plywood poach pod poem poet pogo pointed pointer pointing pointless pointy poise poison poker poking polar police policy polio polish
+politely polka polo polyester polygon polygraph polymer poncho pond pony popcorn pope poplar popper poppy popsicle populace popular populate porcupine
+pork porous porridge portable portal portfolio porthole portion portly portside poser posh posing possible possibly possum postage postal postbox
+postcard posted poster posting postnasal posture postwar pouch pounce pouncing pound pouring pout powdered powdering powdery power powwow pox praising
+prance prancing pranker prankish prankster prayer praying preacher preaching preachy preamble precinct precise precision precook precut predator
+predefine predict preface prefix preflight preformed pregame pregnancy pregnant preheated prelaunch prelaw prelude premiere premises premium prenatal
+preoccupy preorder prepaid prepay preplan preppy preschool prescribe preseason preset preshow president presoak press presume presuming preteen
+pretended pretender pretense pretext pretty pretzel prevail prevalent prevent preview previous prewar prewashed prideful pried primal primarily
+primary primate primer primp princess print prior prism prison prissy pristine privacy private privatize prize proactive probable probably probation
+probe probing probiotic problem procedure process proclaim procreate procurer prodigal prodigy produce product profane profanity professed professor
+profile profound profusely progeny prognosis program progress projector prologue prolonged promenade prominent promoter promotion prompter promptly
+prone prong pronounce pronto proofing proofread proofs propeller properly property proponent proposal propose props prorate protector protegee proton
+prototype protozoan protract protrude proud provable proved proven provided provider providing province proving provoke provoking provolone prowess
+prowler prowling proximity proxy prozac prude prudishly prune pruning pry psychic public publisher pucker pueblo pug pull pulmonary pulp pulsate pulse
+pulverize puma pumice pummel punch punctual punctuate punctured pungent punisher punk pupil puppet puppy purchase pureblood purebred purely pureness
+purgatory purge purging purifier purify purist puritan purity purple purplish purposely purr purse pursuable pursuant pursuit purveyor pushcart
+pushchair pusher pushiness pushing pushover pushpin pushup pushy putdown putt puzzle puzzling pyramid pyromania python quack quadrant quail quaintly
+quake quaking qualified qualifier qualify quality qualm quantum quarrel quarry quartered quarterly quarters quartet quench query quicken quickly
+quickness quicksand quickstep quiet quill quilt quintet quintuple quirk quit quiver quizzical quotable quotation quote rabid race racing racism rack
+racoon radar radial radiance radiantly radiated radiation radiator radio radish raffle raft rage ragged raging ragweed raider railcar railing railroad
+railway raisin rake raking rally ramble rambling ramp ramrod ranch rancidity random ranged ranger ranging ranked ranking ransack ranting rants rare
+rarity rascal rash rasping ravage raven ravine raving ravioli ravishing reabsorb reach reacquire reaction reactive reactor reaffirm ream reanalyze
+reappear reapply reappoint reapprove rearrange rearview reason reassign reassure reattach reawake rebalance rebate rebel rebirth reboot reborn rebound
+rebuff rebuild rebuilt reburial rebuttal recall recant recapture recast recede recent recess recharger recipient recital recite reckless reclaim
+recliner reclining recluse reclusive recognize recoil recollect recolor reconcile reconfirm reconvene recopy record recount recoup recovery recreate
+rectal rectangle rectified rectify recycled recycler recycling reemerge reenact reenter reentry reexamine referable referee reference refill refinance
+refined refinery refining refinish reflected reflector reflex reflux refocus refold reforest reformat reformed reformer reformist refract refrain
+refreeze refresh refried refueling refund refurbish refurnish refusal refuse refusing refutable refute regain regalia regally reggae regime region
+register registrar registry regress regretful regroup regular regulate regulator rehab reheat rehire rehydrate reimburse reissue reiterate rejoice
+rejoicing rejoin rekindle relapse relapsing relatable related relation relative relax relay relearn release relenting reliable reliably reliance
+reliant relic relieve relieving relight relish relive reload relocate relock reluctant rely remake remark remarry rematch remedial remedy remember
+reminder remindful remission remix remnant remodeler remold remorse remote removable removal removed remover removing rename renderer rendering
+rendition renegade renewable renewably renewal renewed renounce renovate renovator rentable rental rented renter reoccupy reoccur reopen reorder
+repackage repacking repaint repair repave repaying repayment repeal repeated repeater repent rephrase replace replay replica reply reporter repose
+repossess repost repressed reprimand reprint reprise reproach reprocess reproduce reprogram reps reptile reptilian repugnant repulsion repulsive
+repurpose reputable reputably request require requisite reroute rerun resale resample rescuer reseal research reselect reseller resemble resend resent
+reset reshape reshoot reshuffle residence residency resident residual residue resigned resilient resistant resisting resize resolute resolved resonant
+resonate resort resource respect resubmit result resume resupply resurface resurrect retail retainer retaining retake retaliate retention rethink
+retinal retired retiree retiring retold retool retorted retouch retrace retract retrain retread retreat retrial retrieval retriever retry return
+retying retype reunion reunite reusable reuse reveal reveler revenge revenue reverb revered reverence reverend reversal reverse reversing reversion
+revert revisable revise revision revisit revivable revival reviver reviving revocable revoke revolt revolver revolving reward rewash rewind rewire
+reword rework rewrap rewrite rhyme ribbon ribcage rice riches richly richness rickety ricotta riddance ridden ride riding rifling rift rigging rigid
+rigor rimless rimmed rind rink rinse rinsing riot ripcord ripeness ripening ripping ripple rippling riptide rise rising risk risotto ritalin ritzy
+rival riverbank riverbed riverboat riverside riveter riveting roamer roaming roast robbing robe robin robotics robust rockband rocker rocket rockfish
+rockiness rocking rocklike rockslide rockstar rocky rogue roman romp rope roping roster rosy rotten rotting rotunda roulette rounding roundish
+roundness roundup roundworm routine routing rover roving royal rubbed rubber rubbing rubble rubdown ruby ruckus rudder rug ruined rule rumble rumbling
+rummage rumor runaround rundown runner running runny runt runway rupture rural ruse rush rust rut sabbath sabotage sacrament sacred sacrifice sadden
+saddlebag saddled saddling sadly sadness safari safeguard safehouse safely safeness saffron saga sage sagging saggy said saint sake salad salami
+salaried salary saline salon saloon salsa salt salutary salute salvage salvaging salvation same sample sampling sanction sanctity sanctuary sandal
+sandbag sandbank sandbar sandblast sandbox sanded sandfish sanding sandlot sandpaper sandpit sandstone sandstorm sandworm sandy sanitary sanitizer
+sank santa sapling sappiness sappy sarcasm sarcastic sardine sash sasquatch sassy satchel satiable satin satirical satisfied satisfy saturate saturday
+sauciness saucy sauna savage savanna saved savings savior savor saxophone say scabbed scabby scalded scalding scale scaling scallion scallop scalping
+scam scandal scanner scanning scant scapegoat scarce scarcity scarecrow scared scarf scarily scariness scarring scary scavenger scenic schedule
+schematic scheme scheming schilling schnapps scholar science scientist scion scoff scolding scone scoop scooter scope scorch scorebook scorecard
+scored scoreless scorer scoring scorn scorpion scotch scoundrel scoured scouring scouting scouts scowling scrabble scraggly scrambled scrambler scrap
+scratch scrawny screen scribble scribe scribing scrimmage script scroll scrooge scrounger scrubbed scrubber scruffy scrunch scrutiny scuba scuff
+sculptor sculpture scurvy scuttle secluded secluding seclusion second secrecy secret sectional sector secular securely security sedan sedate sedation
+sedative sediment seduce seducing segment seismic seizing seldom selected selection selective selector self seltzer semantic semester semicolon
+semifinal seminar semisoft semisweet senate senator send senior senorita sensation sensitive sensitize sensually sensuous sepia september septic
+septum sequel sequence sequester series sermon serotonin serpent serrated serve service serving sesame sessions setback setting settle settling setup
+sevenfold seventeen seventh seventy severity shabby shack shaded shadily shadiness shading shadow shady shaft shakable shakily shakiness shaking shaky
+shale shallot shallow shame shampoo shamrock shank shanty shape shaping share sharpener sharper sharpie sharply sharpness shawl sheath shed sheep
+sheet shelf shell shelter shelve shelving sherry shield shifter shifting shiftless shifty shimmer shimmy shindig shine shingle shininess shining shiny
+ship shirt shivering shock shone shoplift shopper shopping shoptalk shore shortage shortcake shortcut shorten shorter shorthand shortlist shortly
+shortness shorts shortwave shorty shout shove showbiz showcase showdown shower showgirl showing showman shown showoff showpiece showplace showroom
+showy shrank shrapnel shredder shredding shrewdly shriek shrill shrimp shrine shrink shrivel shrouded shrubbery shrubs shrug shrunk shucking shudder
+shuffle shuffling shun shush shut shy siamese siberian sibling siding sierra siesta sift sighing silenced silencer silent silica silicon silk
+silliness silly silo silt silver similarly simile simmering simple simplify simply sincere sincerity singer singing single singular sinister sinless
+sinner sinuous sip siren sister sitcom sitter sitting situated situation sixfold sixteen sixth sixties sixtieth sixtyfold sizable sizably size sizing
+sizzle sizzling skater skating skedaddle skeletal skeleton skeptic sketch skewed skewer skid skied skier skies skiing skilled skillet skillful skimmed
+skimmer skimming skimpily skincare skinhead skinless skinning skinny skintight skipper skipping skirmish skirt skittle skydiver skylight skyline skype
+skyrocket skyward slab slacked slacker slacking slackness slacks slain slam slander slang slapping slapstick slashed slashing slate slather slaw sled
+sleek sleep sleet sleeve slept sliceable sliced slicer slicing slick slider slideshow sliding slighted slighting slightly slimness slimy slinging
+slingshot slinky slip slit sliver slobbery slogan sloped sloping sloppily sloppy slot slouching slouchy sludge slug slum slurp slush sly small smartly
+smartness smasher smashing smashup smell smelting smile smilingly smirk smite smith smitten smock smog smoked smokeless smokiness smoking smoky
+smolder smooth smother smudge smudgy smuggler smuggling smugly smugness snack snagged snaking snap snare snarl snazzy sneak sneer sneeze sneezing
+snide sniff snippet snipping snitch snooper snooze snore snoring snorkel snort snout snowbird snowboard snowbound snowcap snowdrift snowdrop snowfall
+snowfield snowflake snowiness snowless snowman snowplow snowshoe snowstorm snowsuit snowy snub snuff snuggle snugly snugness speak spearfish spearhead
+spearman spearmint species specimen specked speckled specks spectacle spectator spectrum speculate speech speed spellbind speller spelling spendable
+spender spending spent spew sphere spherical sphinx spider spied spiffy spill spilt spinach spinal spindle spinner spinning spinout spinster spiny
+spiral spirited spiritism spirits spiritual splashed splashing splashy splatter spleen splendid splendor splice splicing splinter splotchy splurge
+spoilage spoiled spoiler spoiling spoils spoken spokesman sponge spongy sponsor spoof spookily spooky spool spoon spore sporting sports sporty
+spotless spotlight spotted spotter spotting spotty spousal spouse spout sprain sprang sprawl spray spree sprig spring sprinkled sprinkler sprint
+sprite sprout spruce sprung spry spud spur sputter spyglass squabble squad squall squander squash squatted squatter squatting squeak squealer
+squealing squeamish squeegee squeeze squeezing squid squiggle squiggly squint squire squirt squishier squishy stability stabilize stable stack stadium
+staff stage staging stagnant stagnate stainable stained staining stainless stalemate staleness stalling stallion stamina stammer stamp stand stank
+staple stapling starboard starch stardom stardust starfish stargazer staring stark starless starlet starlight starlit starring starry starship starter
+starting startle startling startup starved starving stash state static statistic statue stature status statute statutory staunch stays steadfast
+steadier steadily steadying steam steed steep steerable steering steersman stegosaur stellar stem stench stencil step stereo sterile sterility
+sterilize sterling sternness sternum stew stick stiffen stiffly stiffness stifle stifling stillness stilt stimulant stimulate stimuli stimulus stinger
+stingily stinging stingray stingy stinking stinky stipend stipulate stir stitch stock stoic stoke stole stomp stonewall stoneware stonework stoning
+stony stood stooge stool stoop stoplight stoppable stoppage stopped stopper stopping stopwatch storable storage storeroom storewide storm stout stove
+stowaway stowing straddle straggler strained strainer straining strangely stranger strangle strategic strategy stratus straw stray streak stream
+street strength strenuous strep stress stretch strewn stricken strict stride strife strike striking strive striving strobe strode stroller strongbox
+strongly strongman struck structure strudel struggle strum strung strut stubbed stubble stubbly stubborn stucco stuck student studied studio study
+stuffed stuffing stuffy stumble stumbling stump stung stunned stunner stunning stunt stupor sturdily sturdy styling stylishly stylist stylized stylus
+suave subarctic subatomic subdivide subdued subduing subfloor subgroup subheader subject sublease sublet sublevel sublime submarine submerge submersed
+submitter subpanel subpar subplot subprime subscribe subscript subsector subside subsiding subsidize subsidy subsoil subsonic substance subsystem
+subtext subtitle subtly subtotal subtract subtype suburb subway subwoofer subzero succulent such suction sudden sudoku suds sufferer suffering suffice
+suffix suffocate suffrage sugar suggest suing suitable suitably suitcase suitor sulfate sulfide sulfite sulfur sulk sullen sulphate sulphuric sultry
+superbowl superglue superhero superior superjet superman supermom supernova supervise supper supplier supply support supremacy supreme surcharge
+surely sureness surface surfacing surfboard surfer surgery surgical surging surname surpass surplus surprise surreal surrender surrogate surround
+survey survival survive surviving survivor sushi suspect suspend suspense sustained sustainer swab swaddling swagger swampland swan swapping swarm
+sway swear sweat sweep swell swept swerve swifter swiftly swiftness swimmable swimmer swimming swimsuit swimwear swinger swinging swipe swirl switch
+swivel swizzle swooned swoop swoosh swore sworn swung sycamore sympathy symphonic symphony symptom synapse syndrome synergy synopses synopsis
+synthesis synthetic syrup system t-shirt tabasco tabby tableful tables tablet tableware tabloid tackiness tacking tackle tackling tacky taco tactful
+tactical tactics tactile tactless tadpole taekwondo tag tainted take taking talcum talisman tall talon tamale tameness tamer tamper tank tanned
+tannery tanning tantrum tapeless tapered tapering tapestry tapioca tapping taps tarantula target tarmac tarnish tarot tartar tartly tartness task
+tassel taste tastiness tasting tasty tattered tattle tattling tattoo taunt tavern thank that thaw theater theatrics thee theft theme theology theorize
+thermal thermos thesaurus these thesis thespian thicken thicket thickness thieving thievish thigh thimble thing think thinly thinner thinness thinning
+thirstily thirsting thirsty thirteen thirty thong thorn those thousand thrash thread threaten threefold thrift thrill thrive thriving throat throbbing
+throng throttle throwaway throwback thrower throwing thud thumb thumping thursday thus thwarting thyself tiara tibia tidal tidbit tidiness tidings
+tidy tiger tighten tightly tightness tightrope tightwad tigress tile tiling till tilt timid timing timothy tinderbox tinfoil tingle tingling tingly
+tinker tinkling tinsel tinsmith tint tinwork tiny tipoff tipped tipper tipping tiptoeing tiptop tiring tissue trace tracing track traction tractor
+trade trading tradition traffic tragedy trailing trailside train traitor trance tranquil transfer transform translate transpire transport transpose
+trapdoor trapeze trapezoid trapped trapper trapping traps trash travel traverse travesty tray treachery treading treadmill treason treat treble tree
+trekker tremble trembling tremor trench trend trespass triage trial triangle tribesman tribunal tribune tributary tribute triceps trickery trickily
+tricking trickle trickster tricky tricolor tricycle trident tried trifle trifocals trillion trilogy trimester trimmer trimming trimness trinity trio
+tripod tripping triumph trivial trodden trolling trombone trophy tropical tropics trouble troubling trough trousers trout trowel truce truck truffle
+trump trunks trustable trustee trustful trusting trustless truth try tubby tubeless tubular tucking tuesday tug tuition tulip tumble tumbling tummy
+turban turbine turbofan turbojet turbulent turf turkey turmoil turret turtle tusk tutor tutu tux tweak tweed tweet tweezers twelve twentieth twenty
+twerp twice twiddle twiddling twig twilight twine twins twirl twistable twisted twister twisting twisty twitch twitter tycoon tying tyke udder
+ultimate ultimatum ultra umbilical umbrella umpire unabashed unable unadorned unadvised unafraid unaired unaligned unaltered unarmored unashamed
+unaudited unawake unaware unbaked unbalance unbeaten unbend unbent unbiased unbitten unblended unblessed unblock unbolted unbounded unboxed unbraided
+unbridle unbroken unbuckled unbundle unburned unbutton uncanny uncapped uncaring uncertain unchain unchanged uncharted uncheck uncivil unclad
+unclaimed unclamped unclasp uncle unclip uncloak unclog unclothed uncoated uncoiled uncolored uncombed uncommon uncooked uncork uncorrupt uncounted
+uncouple uncouth uncover uncross uncrown uncrushed uncured uncurious uncurled uncut undamaged undated undaunted undead undecided undefined underage
+underarm undercoat undercook undercut underdog underdone underfed underfeed underfoot undergo undergrad underhand underline underling undermine
+undermost underpaid underpass underpay underrate undertake undertone undertook undertow underuse underwear underwent underwire undesired undiluted
+undivided undocked undoing undone undrafted undress undrilled undusted undying unearned unearth unease uneasily uneasy uneatable uneaten unedited
+unelected unending unengaged unenvied unequal unethical uneven unexpired unexposed unfailing unfair unfasten unfazed unfeeling unfiled unfilled
+unfitted unfitting unfixable unfixed unflawed unfocused unfold unfounded unframed unfreeze unfrosted unfrozen unfunded unglazed ungloved unglue
+ungodly ungraded ungreased unguarded unguided unhappily unhappy unharmed unhealthy unheard unhearing unheated unhelpful unhidden unhinge unhitched
+unholy unhook unicorn unicycle unified unifier uniformed uniformly unify unimpeded uninjured uninstall uninsured uninvited union uniquely unisexual
+unison unissued unit universal universe unjustly unkempt unkind unknotted unknowing unknown unlaced unlatch unlawful unleaded unlearned unleash unless
+unleveled unlighted unlikable unlimited unlined unlinked unlisted unlit unlivable unloaded unloader unlocked unlocking unlovable unloved unlovely
+unloving unluckily unlucky unmade unmanaged unmanned unmapped unmarked unmasked unmasking unmatched unmindful unmixable unmixed unmolded unmoral
+unmovable unmoved unmoving unnamable unnamed unnatural unneeded unnerve unnerving unnoticed unopened unopposed unpack unpadded unpaid unpainted
+unpaired unpaved unpeeled unpicked unpiloted unpinned unplanned unplanted unpleased unpledged unplowed unplug unpopular unproven unquote unranked
+unrated unraveled unreached unread unreal unreeling unrefined unrelated unrented unrest unretired unrevised unrigged unripe unrivaled unroasted
+unrobed unroll unruffled unruly unrushed unsaddle unsafe unsaid unsalted unsaved unsavory unscathed unscented unscrew unsealed unseated unsecured
+unseeing unseemly unseen unselect unselfish unsent unsettled unshackle unshaken unshaved unshaven unsheathe unshipped unsightly unsigned unskilled
+unsliced unsmooth unsnap unsocial unsoiled unsold unsolved unsorted unspoiled unspoken unstable unstaffed unstamped unsteady unsterile unstirred
+unstitch unstopped unstuck unstuffed unstylish unsubtle unsubtly unsuited unsure unsworn untagged untainted untaken untamed untangled untapped untaxed
+unthawed unthread untidy untie until untimed untimely untitled untoasted untold untouched untracked untrained untreated untried untrimmed untrue
+untruth unturned untwist untying unusable unused unusual unvalued unvaried unvarying unveiled unveiling unvented unviable unvisited unvocal unwanted
+unwarlike unwary unwashed unwatched unweave unwed unwelcome unwell unwieldy unwilling unwind unwired unwitting unwomanly unworldly unworn unworried
+unworthy unwound unwoven unwrapped unwritten unzip upbeat upchuck upcoming upcountry update upfront upgrade upheaval upheld uphill uphold uplifted
+uplifting upload upon upper upright uprising upriver uproar uproot upscale upside upstage upstairs upstart upstate upstream upstroke upswing uptake
+uptight uptown upturned upward upwind uranium urban urchin urethane urgency urgent urging urologist urology usable usage useable used uselessly user
+usher usual utensil utility utilize utmost utopia utter vacancy vacant vacate vacation vagabond vagrancy vagrantly vaguely vagueness valiant valid
+valium valley valuables value vanilla vanish vanity vanquish vantage vaporizer variable variably varied variety various varmint varnish varsity
+varying vascular vaseline vastly vastness veal vegan veggie vehicular velcro velocity velvet vendetta vending vendor veneering vengeful venomous
+ventricle venture venue venus verbalize verbally verbose verdict verify verse version versus vertebrae vertical vertigo very vessel vest veteran veto
+vexingly viability viable vibes vice vicinity victory video viewable viewer viewing viewless viewpoint vigorous village villain vindicate vineyard
+vintage violate violation violator violet violin viper viral virtual virtuous virus visa viscosity viscous viselike visible visibly vision visiting
+visitor visor vista vitality vitalize vitally vitamins vivacious vividly vividness vixen vocalist vocalize vocally vocation voice voicing void
+volatile volley voltage volumes voter voting voucher vowed vowel voyage wackiness wad wafer waffle waged wager wages waggle wagon wake waking walk
+walmart walnut walrus waltz wand wannabe wanted wanting wasabi washable washbasin washboard washbowl washcloth washday washed washer washhouse washing
+washout washroom washstand washtub wasp wasting watch water waviness waving wavy whacking whacky wham wharf wheat whenever whiff whimsical whinny
+whiny whisking whoever whole whomever whoopee whooping whoops why wick widely widen widget widow width wieldable wielder wife wifi wikipedia wildcard
+wildcat wilder wildfire wildfowl wildland wildlife wildly wildness willed willfully willing willow willpower wilt wimp wince wincing wind wing winking
+winner winnings winter wipe wired wireless wiring wiry wisdom wise wish wisplike wispy wistful wizard wobble wobbling wobbly wok wolf wolverine
+womanhood womankind womanless womanlike womanly womb woof wooing wool woozy word work worried worrier worrisome worry worsening worshiper worst wound
+woven wow wrangle wrath wreath wreckage wrecker wrecking wrench wriggle wriggly wrinkle wrinkly wrist writing written wrongdoer wronged wrongful
+wrongly wrongness wrought xbox xerox yahoo yam yanking yapping yard yarn yeah yearbook yearling yearly yearning yeast yelling yelp yen yesterday
+yiddish yield yin yippee yo-yo yodel yoga yogurt yonder yoyo yummy zap zealous zebra zen zeppelin zero zestfully zesty zigzagged zipfile zipping zippy
+zips zit zodiac zombie zone zoning zookeeper zoologist zoology zoom`;
+// ===== DATA:END =====
+</script>
+
+<script>
+const el = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const E = ENGINE, HEX = (b, s, e) => E.toHex(b, s, e);
+const B = (hex) => E.fromHex(hex).bytes;
+const ENC = new TextEncoder();
+const comma = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const pct = (a, b) => (100 * a / b).toFixed(1) + "%";
+const code = (s) => "<code>" + esc(s) + "</code>";
+const cut = (s, n) => s.length > n ? s.slice(0, n) + "…" : s;
+const quote = (s) => JSON.stringify(s);
+
+function table(id, head, rows) {
+  const cls = (h) => h.l !== undefined ? ' class="l"' : "";
+  el(id).innerHTML = "<tr>" + head.map((h) => "<th" + cls(h) + ">" + (h.l !== undefined ? h.l : h) + "</th>").join("") + "</tr>" +
+    rows.map((r) => "<tr" + (r.cls ? ' class="' + r.cls + '"' : "") + ">" +
+      (r.cells || r).map((c, i) => "<td" + cls(head[i]) + ">" + c + "</td>").join("") + "</tr>").join("");
+}
+
+// ------------------------------------------------------------------ examples
+const F = E.encodeField, cat = (...p) => E.concat(p);
+const HERO = cat(
+  F(1, "int32", 150),
+  F(2, "string", "email"),
+  F(3, "bytes", cat(F(1, "string", "Ada"), F(2, "int32", 36))),
+  F(4, "packed", [3, 270, 86942]),
+  F(5, "float", 3.14),
+  F(6, "int32", -1),
+  F(7, "bytes", F(1, "string", "A wrapper whose bytes all look printable."))
+);
+const PRESETS = [
+  ["Example: seven fields, three traps", () => HEX(HERO)],
+  ["Spec: field 1 = 150", () => "08 96 01"],
+  ["Spec: string \"testing\"", () => "12 07 74 65 73 74 69 6e 67"],
+  ["Spec: nested message", () => "1a 03 08 96 01"],
+  ["Spec: \"hello\" and packed 1, 2, 3", () => "22 05 68 65 6c 6c 6f 2a 03 01 02 03"],
+  ["-1 as int32, then as sint32", () => HEX(cat(F(1, "int32", -1), F(2, "sint32", -1)))],
+  ["Submessage split in two", () => HEX(cat(F(1, "bytes", F(1, "int32", 1)), F(1, "bytes", F(2, "int32", 2))))],
+  ["Group (deprecated)", () => HEX(F(8, "group", cat(F(1, "int32", 7), F(2, "string", "old"))))],
+  ["Overlong varint: 150 in three bytes", () => "08 96 81 00"],
+  ["Truncated: length runs past the end", () => "08 96 01 12 07 74 65 73 74"],
+  ["Real file: descriptor.proto, compiled (base64)", () => DESC_B64]
+];
+
+// ---------------------------------------------------------------------- Look
+const S = { bytes: new Uint8Array(0), rule: "page", forced: {}, sel: null, tree: null, flat: [], shown: 300 };
+
+function flatten(nodes, out = []) { for (const n of nodes) { out.push(n); flatten(n.children, out); } return out; }
+const wireName = (f) => E.WIRE[f.wire].name;
+const isTie = (n) => !!n.readings && n.readings.n > 0 && n.readings.message.ok && n.readings.string.printable;
+const many = (n, one, more) => comma(n) + " " + (n === 1 ? one : more);
+
+function previewLen(kind, r, b, s, e) {
+  if (r.n === 0) return kind === "string" ? '""' : kind === "message" ? "{ no fields }" : kind === "bytes" ? "0 bytes" : "[ ]";
+  if (kind === "string") return quote(cut(r.string.text, 120));
+  if (kind === "message") return "{ " + many(r.message.fields.length, "field", "fields") + " }";
+  if (kind === "packed") return "[" + r.packed.values.slice(0, 24).join(", ") + (r.packed.values.length > 24 ? ", …" : "") + "]";
+  if (kind === "packed32" || kind === "packed64") {
+    const w = kind === "packed32" ? 4 : 8, out = [];
+    for (let i = s; i < e && out.length < 6; i += w) out.push(E.readingsFixed(b, i, i + w)[2].value);
+    return "[" + out.join(", ") + ((e - s) / w > 6 ? ", …" : "") + "] as " + (w === 4 ? "float" : "double");
+  }
+  return HEX(b, s, Math.min(e, s + 24)) + (e - s > 24 ? " …" : "");
+}
+function nodeValue(n, b) {
+  const f = n.f;
+  if (f.wire === 0) return f.raw >= 1n << 63n ? BigInt.asIntN(64, f.raw) + "  (unsigned " + f.raw + ")" : String(f.raw);
+  if (f.wire === 1 || f.wire === 5) { const r = E.readingsFixed(b, f.valStart, f.valEnd); return r[2].value + "  (" + r[0].type + " " + r[0].value + ")"; }
+  if (f.wire === 3) return "group { " + many(f.children.length, "field", "fields") + " }";
+  return previewLen(n.kind, n.readings, b, f.valStart, f.valEnd);
+}
+
+function rebuild(keep) {
+  S.tree = E.buildTree(S.bytes, S.rule, S.forced);
+  S.flat = flatten(S.tree.nodes);
+  if (!(keep && S.flat.some((n) => n.f.start === S.sel))) {
+    const first = S.flat.find(isTie) || S.flat[0];
+    S.sel = first ? first.f.start : null;
+  }
+  drawTree(); drawInspector();
+}
+
+function load(text) {
+  const p = E.parseInput(text, el("fmt").value), msgs = [];
+  S.forced = {}; S.shown = 300;
+  S.bytes = p.ok ? p.bytes : new Uint8Array(0);
+  rebuild(false);
+  const b = S.bytes, err = S.tree.error, top = S.tree.nodes.length;
+  if (!p.ok) {
+    msgs.push('<div class="err" style="margin-top:10px">Cannot read this input: ' + esc(p.error) + ".</div>");
+    el("sum").textContent = "";
+  } else {
+    const ties = S.flat.filter(isTie).length;
+    el("sum").textContent = many(b.length, "byte", "bytes") + " from " + p.format + ", " + many(S.flat.length, "field", "fields") + (ties ? ", " + ties + " readable as text or message" : "");
+    if (err) msgs.push('<div class="err" style="margin-top:10px">Stopped at offset ' + err.offset + ": " + esc(err.text) + ". " +
+      (top ? "Fields read before that are listed below. " : "") + "Nothing after it is guessed.</div>");
+    if (p.also && b.length <= 8) msgs.push('<p class="note">Read as hex. These characters are also valid base64; choose Base64 if that is what they are.</p>');
+    if (b.length > 5 && b[0] < 2 && ((b[1] << 24 | b[2] << 16 | b[3] << 8 | b[4]) >>> 0) === b.length - 5)
+      msgs.push('<div class="hint">The first five bytes look like a gRPC frame header: one flag byte, then the length ' + (b.length - 5) + ". Remove them to read the message.</div>");
+    const res = S.flat.find((n) => n.f.field >= E.LIMITS.RESERVED_LO && n.f.field <= E.LIMITS.RESERVED_HI);
+    if (res) msgs.push('<div class="hint">Field ' + comma(res.f.field) + " is in the reserved block 19,000 to 19,999. It parses, but <code>protoc</code> will not let anyone declare it, so this may not be a message.</div>");
+    const odd = S.flat.filter((n) => !n.f.tagCanonical || n.f.canonical === false || n.f.lenCanonical === false).length;
+    if (odd) msgs.push('<div class="hint">' + many(odd, "field uses", "fields use") + " a varint longer than it needs to be. The value is the same, but a normal encoder would have written fewer bytes.</div>");
+  }
+  el("msgs").innerHTML = msgs.join("");
+}
+
+function drawTree() {
+  const t = el("tree");
+  el("ruleNote").textContent = {
+    page: "Text wins, unless the first byte is 09, 0a or 0d, which are the tags of field 1.",
+    text: "Printable UTF-8 is always shown as a string.",
+    message: "Anything that parses is shown as a message. This is what protoc --decode_raw does."
+  }[S.rule];
+  if (!S.flat.length) { t.innerHTML = '<p class="note" style="padding:12px;margin:0">No complete field to show.</p>'; return; }
+  t.innerHTML = S.flat.slice(0, S.shown).map((n) => {
+    const f = n.f;
+    return '<button class="row' + (f.start === S.sel ? " sel" : "") + '" data-at="' + f.start + '" style="padding-left:' + (10 + 18 * Math.min(n.depth, 8)) + 'px">' +
+      '<span class="off">' + f.start + '</span><span class="num">' + f.field + '</span><span class="wt">' + wireName(f) + '</span>' +
+      '<span class="v">' + esc(cut(nodeValue(n, S.bytes), 160)) + "</span>" +
+      (n.forced ? '<span class="pill good amb">your pick</span>' : isTie(n) ? '<span class="pill amb">text or message</span>' : "") + "</button>";
+  }).join("") + (S.flat.length > S.shown ? '<button class="row" id="more" style="color:var(--accent);font-weight:700">Show 300 more of ' + comma(S.flat.length - S.shown) + "</button>" : "");
+}
+
+function drawHex() {
+  const b = S.bytes, per = el("hex").clientWidth > 490 ? 16 : 8, n = S.flat.find((x) => x.f.start === S.sel), f = n && n.f;
+  if (!b.length) { el("hex").innerHTML = '<span class="o">no bytes</span>'; return; }
+  const err = S.tree.error, total = Math.ceil(b.length / per), big = b.length > 512;
+  const from = big && f ? Math.max(0, Math.min(Math.floor(f.start / per) - 3, total - 16)) : 0;
+  const to = big ? Math.min(total, from + 16) : total;
+  const cls = (i) => {
+    if (err && i === err.offset) return "x";
+    if (!f || i < f.start || i >= f.end) return "";
+    if (i < f.tagEnd || (f.wire === 3 && i >= f.valEnd)) return "t";
+    return f.wire === 2 && i < f.valStart ? "l" : "p";
+  };
+  const w = String(b.length - 1).length, out = [];
+  for (let l = from; l < to; l++) {
+    let row = '<span class="o">' + String(l * per).padStart(w) + "  </span>", asc = "";
+    for (let i = l * per; i < l * per + per; i++) {
+      if (i >= b.length) { row += "   "; continue; }
+      const at = '<span class="b ' + cls(i) + '" data-i="' + i + '">';
+      row += at + HEX(b, i, i + 1) + "</span> ";
+      asc += at + (b[i] >= 32 && b[i] < 127 ? esc(String.fromCharCode(b[i])) : "·") + "</span>";
+    }
+    out.push('<div class="ln">' + row + " " + asc + "</div>");
+  }
+  if (to - from < total) out.push('<div class="o">bytes ' + from * per + " to " + (Math.min(b.length, to * per) - 1) + " of " + comma(b.length) + "</div>");
+  el("hex").innerHTML = out.join("");
+}
+
+const NAMES = { string: "string", message: "message", packed: "packed varints", packed32: "packed 32-bit", packed64: "packed 64-bit", bytes: "bytes" };
+function whyNot(kind, r) {
+  if (kind === "string") return "not valid UTF-8 at offset " + r.string.at;
+  if (kind === "message") return "stops at offset " + r.message.error.offset + ": " + r.message.error.text;
+  if (kind === "packed") return "the varint at offset " + r.packed.at + " is not finished";
+  return many(r.n, "byte", "bytes") + " is not a multiple of " + (kind === "packed32" ? 4 : 8);
+}
+function whyYes(kind, r) {
+  if (r.n === 0) return "empty, so every reading fits";
+  if (kind === "string") return r.string.printable ? "valid UTF-8, all printable" : "valid UTF-8, but with control characters in it";
+  if (kind === "message") return "whole fields, no bytes left over: " + r.message.fields.slice(0, 6).map((f) => f.field + " " + wireName(f)).join(", ") + (r.message.fields.length > 6 ? ", …" : "");
+  if (kind === "packed") return many(r.packed.values.length, "whole varint", "whole varints");
+  return kind === "bytes" ? "always possible" : "the length divides evenly";
+}
+function drawInspector() {
+  drawHex();
+  const n = S.flat.find((x) => x.f.start === S.sel);
+  if (!n) { el("inspHead").textContent = "Selected field"; el("tagLine").textContent = ""; el("reads").innerHTML = ""; return; }
+  const f = n.f, b = S.bytes;
+  el("inspHead").textContent = "Field " + f.field + ", offsets " + f.start + " to " + (f.end - 1);
+  el("tagLine").innerHTML = "Tag " + code(HEX(b, f.start, f.tagEnd)) + " = " + (f.field * 8 + f.wire) + " = (" + f.field + " &lt;&lt; 3) | " + f.wire + ", " + wireName(f) + "." +
+    (f.wire === 2 ? " Length " + code(HEX(b, f.tagEnd, f.valStart)) + " = " + (f.valEnd - f.valStart) + "." : "");
+  let html;
+  if (f.wire === 0) html = E.readingsVarint(f.raw).map((r) => '<div class="rd' + (r.fits ? "" : " no") + '"><b>' + r.type + '</b><span class="val">' + r.value + "</span>" +
+    (r.fits ? "" : '<span class="why">too big for ' + r.type + "; a parser would cut it down to this</span>") + "</div>").join("");
+  else if (f.wire !== 2 && f.wire !== 3) html = E.readingsFixed(b, f.valStart, f.valEnd).map((r) => '<div class="rd"><b>' + r.type + '</b><span class="val">' + r.value + "</span></div>").join("");
+  else if (f.wire === 3) html = '<p class="note">A group has no length. It runs until the matching end tag' + (f.broken ? ", which never arrives" : " " + code(HEX(b, f.valEnd, f.end))) + ".</p>";
+  else html = n.order.map((k, i) => '<button class="rd' + (k === n.kind ? " cur" : "") + '" data-kind="' + k + '"><b>' + (i + 1) + ". " + NAMES[k] + '</b><span class="val">' +
+      esc(previewLen(k, n.readings, b, f.valStart, f.valEnd)) + '</span><span class="why">' + esc(whyYes(k, n.readings)) + (k === n.kind ? ". Shown in the list." : ". Click to use.") + "</span></button>").join("") +
+    E.KINDS.filter((k) => !n.readings[k].ok).map((k) => '<div class="rd no"><b>' + NAMES[k] + '</b><span class="val">ruled out</span><span class="why">' + esc(whyNot(k, n.readings)) + "</span></div>").join("");
+  el("reads").innerHTML = html;
+}
+
+el("preset").innerHTML = PRESETS.map((p, i) => '<option value="' + i + '">' + esc(p[0]) + "</option>").join("") + '<option value="own" hidden>Your own bytes</option>';
+el("preset").onchange = () => {
+  const p = PRESETS[+el("preset").value];
+  if (!p) return;
+  el("fmt").value = "auto"; el("src").value = p[1](); load(el("src").value);
+};
+el("src").oninput = () => { el("preset").value = "own"; load(el("src").value); };
+el("fmt").onchange = () => load(el("src").value);
+document.querySelectorAll("[data-rule]").forEach((x) => x.onclick = () => {
+  S.rule = x.dataset.rule; S.forced = {};
+  document.querySelectorAll("[data-rule]").forEach((y) => y.classList.toggle("on", y === x));
+  rebuild(true);
+});
+el("tree").onclick = (ev) => {
+  const r = ev.target.closest(".row");
+  if (!r) return;
+  if (r.id === "more") { S.shown += 300; drawTree(); return; }
+  S.sel = +r.dataset.at;
+  el("tree").querySelectorAll(".row").forEach((x) => x.classList.toggle("sel", x === r));
+  drawInspector();
+};
+el("hex").onclick = (ev) => {
+  const x = ev.target.closest("[data-i]");
+  if (!x) return;
+  const i = +x.dataset.i, hit = S.flat.filter((n) => n.f.start <= i && i < n.f.end);
+  if (!hit.length) return;
+  S.sel = hit.reduce((a, c) => c.f.start >= a.f.start ? c : a).f.start;             // innermost
+  while (S.flat.findIndex((n) => n.f.start === S.sel) >= S.shown) S.shown += 300;
+  drawTree(); drawInspector();
+  const t = el("tree"), row = t.querySelector(".sel");
+  if (row) t.scrollTop += row.getBoundingClientRect().top - t.getBoundingClientRect().top - 60;
+};
+el("reads").onclick = (ev) => {
+  const r = ev.target.closest("[data-kind]");
+  if (!r) return;
+  const n = S.flat.find((x) => x.f.start === S.sel);
+  if (r.dataset.kind === n.order[0]) delete S.forced[n.f.valStart]; else S.forced[n.f.valStart] = r.dataset.kind;
+  rebuild(true);
+};
+
+const signed = (n) => [-(2n ** (n - 1n)), 2n ** (n - 1n) - 1n], unsigned = (n) => [0n, 2n ** n - 1n];
+const RANGE = { int32: signed(32n), sint32: signed(32n), uint32: unsigned(32n), fixed32: unsigned(32n),
+                int64: signed(64n), sint64: signed(64n), uint64: unsigned(64n), fixed64: unsigned(64n) };
+const valueBytes = (type, v) => F(1, type, v).subarray(1);
+function drawNum() {
+  const t = el("numIn").value.trim();
+  el("numNote").textContent = /^[+-]?\d+$/.test(t) ? "Bytes for the value only; the tag is extra." : "Type a whole number.";
+  if (!/^[+-]?\d+$/.test(t)) { el("tNum").innerHTML = ""; return; }
+  const v = BigInt(t.replace("+", ""));
+  table("tNum", ["type", "bytes", { l: "value as written" }], Object.keys(RANGE).map((k) => {
+    if (v < RANGE[k][0] || v > RANGE[k][1]) return { cls: "dim", cells: [code(k), "&mdash;", "out of range"] };
+    const b = valueBytes(k, v);
+    return [code(k), b.length, code(HEX(b))];
+  }));
+}
+el("numIn").oninput = drawNum;
+document.querySelectorAll("[data-num]").forEach((x) => x.onclick = () => { el("numIn").value = x.dataset.num; drawNum(); });
+
+function showTab(name) {
+  for (const [t, b] of [["look", "tabLook"], ["und", "tabUnd"], ["build", "tabBuild"]]) {
+    el(t).classList.toggle("hidden", t !== name);
+    el(b).classList.toggle("tab-active", t === name);
+  }
+  if (name === "look") drawHex();
+  if (name === "und") drawChart();
+}
+
+// the tool is usable before anything below is computed
+el("src").value = PRESETS[0][1]();
+load(el("src").value);
+drawNum();
+
+// ---------------------------------------------------------------- Understand
+const words = WORDS.split(/\s+/);
+const asStr = (w) => { const b = ENC.encode(w); return { b, s: 0, e: b.length, truth: "string" }; };
+const parses = (w) => E.parseMessage(ENC.encode(w)).ok;
+const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+const PRINTABLE = range(95, (i) => 32 + i), LOWER = range(26, (i) => 97 + i);
+
+table("tRecords", ["offset", "tag", { l: "field, wire type" }, { l: "rest of the record" }, { l: "one reading" }],
+  E.buildTree(HERO).nodes.map((n) => [n.f.start, code(HEX(HERO, n.f.start, n.f.tagEnd)), "field " + n.f.field + ", " + wireName(n.f),
+    code(cut(HEX(HERO, n.f.tagEnd, n.f.end), 32)), esc(cut(nodeValue(n, HERO), 46))]));
+
+table("tVarint", ["number", "bytes", { l: "encoded" }, { l: "seven-bit groups, lowest first" }],
+  [1n, 127n, 128n, 150n, 16383n, 16384n, 2n ** 32n - 1n, 2n ** 64n - 1n].map((v) => {
+    const b = E.encodeVarint(v);
+    return [comma(v), b.length, code(E.toHex(b)), '<span class="mono" style="font-size:11.5px">' +
+      b.slice(0, 5).map((x) => (x & 127).toString(2).padStart(7, "0")).join(" ") + (b.length > 5 ? " …" : "") + "</span>"];
+  }));
+
+const SKIP = ["read one varint", "8 bytes", "read a length, then that many bytes", "read fields until the matching end tag", "closes a group", "4 bytes"];
+table("tWire", ["wire type", { l: "name" }, { l: "used for" }, { l: "how to step over it" }],
+  E.WIRE.map((w) => [w.id, w.name, w.used, SKIP[w.id]]).concat([{ cls: "dim", cells: ["6, 7", "unassigned", "nothing", "stop with an error"] }]));
+const TAG_NOTES = { 15: "last one-byte tag", 2047: "last two-byte tag", 19000: "reserved: parses, cannot be declared", 536870911: "largest allowed, 2<sup>29</sup> &minus; 1" };
+table("tTag", ["field number", "tag bytes", { l: "tag for a varint field" }, { l: "" }],
+  [1, 15, 16, 2047, 2048, 19000, 536870911].map((f) => { const t = E.encodeVarint(f * 8); return [comma(f), t.length, code(E.toHex(t)), TAG_NOTES[f] || ""]; }));
+
+table("tReadings", ["bytes", ...E.readingsVarint(0n).map((r) => r.type)],
+  ["00", "01", "02", "96 01", "ff ff ff ff 0f", "ff ff ff ff ff ff ff ff ff 01"].map((h) => {
+    const b = B(h);
+    return [code(h.length > 20 ? "ff ×9, 01" : h), ...E.readingsVarint(E.readVarint(b, 0, b.length).value)
+      .map((r) => r.fits ? String(r.value) : '<span style="color:#94a3b8">' + r.value + "</span>")];
+  }));
+
+table("tNeg", ["value", "int32", "sint32", "fixed32", { l: "int32 bytes" }, { l: "sint32 bytes" }],
+  [1, 63, 64, 8191, 8192, -1, -64, -65, -2147483648].map((v) => {
+    const a = valueBytes("int32", v), z = valueBytes("sint32", v);
+    return { cls: v === -1 ? "here" : "", cells: [comma(v), a.length, z.length, 4, code(HEX(a)), code(HEX(z))] };
+  }));
+
+{
+  const rows = [["the text \"testing\"", ENC.encode("testing")], ["a message, field 1 = 150", B("08 96 01")], ["packed 3, 270, 86942", B("03 8e 02 9e a7 05")],
+    ["the text \"email\"", ENC.encode("email")], ["the text \"café\"", ENC.encode("café")], ["a packed float, 1.5", B("00 00 c0 3f")], ["eight bytes of a hash", B("9f 86 d0 81 88 4c 7d 65")]];
+  const mark = (ok) => ok ? '<span class="pill good">fits</span>' : '<span class="pill">no</span>';
+  const wrongPick = [1, 2, 5].filter((i) => NAMES[E.pickReading(E.readingsLen(rows[i][1], 0, rows[i][1].length), rows[i][1][0])] !== ["", "message", "packed varints", "", "", "packed 32-bit"][i]).length;
+  el("lenNote").innerHTML = "The last column is this page's guess, and it is wrong in <b>" + wrongPick + " of these 7 rows</b>: the packed list with a large number in it, and the packed float.";
+  table("tLen", [{ l: "written as" }, { l: "payload" }, "string", "message", "packed varints", "packed 32-bit", "packed 64-bit", { l: "this page picks" }], rows.map(([name, b]) => {
+    const r = E.readingsLen(b, 0, b.length);
+    return [name, code(HEX(b)), r.string.ok && !r.string.printable ? '<span class="pill">control characters</span>' : mark(r.string.ok),
+      mark(r.message.ok), mark(r.packed.ok), mark(r.packed32.ok), mark(r.packed64.ok), NAMES[E.pickReading(r, b[0])]];
+  }));
+}
+
+function describe(b, fields) {
+  return fields.map((f) => "field " + f.field + " " + (f.wire === 0 ? "varint " + f.raw : f.wire === 3 ? "group { " + describe(b, f.children) + " }"
+    : wireName(f) + " " + quote(E.decodeUtf8(b, f.valStart, f.valEnd).text))).join(", ");
+}
+table("tWords", ["word", { l: "bytes" }, { l: "read as a message" }], ["email", "error", "hi", "shut", "algorithm", "hello", "name"].map((w) => {
+  const b = ENC.encode(w), m = E.parseMessage(b);
+  return { cls: m.ok ? "" : "dim", cells: ["<b>" + w + "</b>", code(HEX(b)), m.ok ? esc(describe(b, m.fields)) : "no. Offset " + m.error.offset + ": " + esc(m.error.text)] };
+}));
+
+const ONE_STRING = range(15, (i) => F(i + 1, "string", "x".repeat(40)));
+const pageMiss = ONE_STRING.filter((b) => E.classify(b, 0, b.length, "page") !== "message").length;
+table("tTags", ["field number", "tag byte", { l: "as a character" }, { l: "text-first rule" }, { l: "this page's rule" }], ONE_STRING.map((b, i) => {
+  const c = b[0], v = (rule) => E.classify(b, 0, b.length, rule) === "message" ? '<span class="pill good">message</span>' : '<span class="pill bad">string, wrong</span>';
+  return [i + 1, code(HEX(b, 0, 1)), c === 10 ? "newline" : c < 32 ? "control character" : esc(String.fromCharCode(c)), v("text"), v("page")];
+}));
+el("tagsNote").innerHTML = "Each row is a message holding one 40-character string. This page's rule rescues field 1 and still gets <b>" + pageMiss +
+  " of 15</b> wrong. Fields 16 to 2,047 are safe: their tag is a byte of 80 or more followed by one below 80, and no UTF-8 text starts that way.";
+
+table("tDup", ["bytes", { l: "what arrives" }, { l: "declared once" }, { l: "declared repeated" }], [
+  ["08 01 08 02", "field 1 = 1, then 2"], ["0a 01 61 0a 01 62", "field 1 = \"a\", then \"b\""],
+  ["0a 02 08 01 0a 02 10 02", "a message with field 1, then one with field 2"], ["2a 02 01 02 2a 01 03", "packed 1, 2, then packed 3"]
+].map(([h, what], i) => {
+  const b = B(h), all = E.parseMessage(b).fields, o = E.occurrences(b, all)[0];
+  const text = (f) => quote(E.decodeUtf8(b, f.valStart, f.valEnd).text);
+  const once = [() => o.last.raw, () => text(o.last), () => "merged: { " + E.parseMessage(o.glued).fields.map((f) => f.field + ": " + f.raw).join(", ") + " }", () => "not possible, packed means repeated"][i]();
+  const more = [() => "[" + all.map((f) => f.raw).join(", ") + "]", () => "[" + all.map(text).join(", ") + "]", () => o.count + " separate messages",
+    () => "[" + E.packedVarints(o.glued, 0, o.glued.length).values.join(", ") + "]"][i]();
+  return [code(h), what, esc(once), esc(more)];
+}));
+{
+  const b = cat(F(3, "string", "new"), F(1, "int32", 150)), u = E.unknownBytes(b, E.parseMessage(b).fields, [1]);
+  el("unkNote").innerHTML = "A program that only knows field 1 reads " + code(HEX(b)) + ", keeps " + code(HEX(u)) +
+    " as unknown, and writes both back. The order may change: the guide promises none for known and unknown fields.";
+}
+
+table("tErr", ["bytes", "fields read", "stopped at", { l: "why" }],
+  ["08 96 01 0a 05 61", "08 96", "88 80", "08 ff ff ff ff ff ff ff ff ff ff 01", "0d 00 00", "00 01", "0e 01", "0b 08 01 14", "0b 08 01", "0c", "08 96 81 00", "08 ff ff ff ff ff ff ff ff ff 7f"].map((h) => {
+    const b = B(h), m = E.parseMessage(b), f = m.fields[0];
+    return [code(h.replace(/(ff ){5,}/, "ff … ")), m.fields.length, m.ok ? "&mdash;" : m.error.offset,
+      m.ok ? '<span class="ok">Valid.</span> Field ' + f.field + " = " + f.raw + (f.dropped ? ". The bits above the 64th are dropped" : ", in " + (f.end - f.tagEnd) + " bytes where " + E.varintSize(f.raw) + " would do") : esc(m.error.text)];
+  }));
+
+// the chart: exact counts, no sampling
+const N = 40, exact = { p: E.countValid(N, PRINTABLE), l: E.countValid(N, LOWER) };
+const share = (r, n) => Number(r.valid[n] * 10n ** 12n / r.total[n]) / 1e10;          // percent
+const wl = {};
+for (const w of words) { const r = wl[w.length] = wl[w.length] || [0, 0]; r[1] += 1; if (parses(w)) r[0] += 1; }
+const p2 = (x) => x === 0 ? "0" : x < 0.005 ? "&lt;0.01%" : x.toFixed(2) + "%";
+table("tChart", ["length", "printable ASCII", "lowercase a to z", "EFF words"],
+  range(N, (i) => i + 1).map((n) => [n, p2(share(exact.p, n)), p2(share(exact.l, n)), wl[n] ? wl[n][0] + " of " + comma(wl[n][1]) : "&mdash;"]));
+function drawChart() {
+  const box = el("chart"), W = box.clientWidth;
+  if (!W) return;
+  const H = 220, L = 34, R = 6, T = 20, Bm = 34, max = 15, bw = (W - L - R) / N, y = (v) => T + (H - T - Bm) * (1 - v / max);
+  const txt = (x, yy, s, extra = "") => '<text x="' + x + '" y="' + yy + '" font-size="11" fill="#475569" ' + extra + ">" + s + "</text>";
+  let g = "";
+  for (const v of [0, 5, 10, 15])
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (v ? "#e2e8f0" : "#94a3b8") + '"/>' + txt(L - 6, y(v) + 4, v + "%", 'text-anchor="end"');
+  for (let n = 1; n <= N; n++) {
+    const v = share(exact.p, n), x = L + (n - 1) * bw, h = y(0) - y(v), w = Math.max(2, bw - 2), r = Math.min(4, w / 2, h);
+    if (h > 0) g += '<path d="M' + (x + 1) + " " + y(0) + "v" + (r - h) + "q0 " + -r + " " + r + " " + -r + "h" + (w - 2 * r) + "q" + r + " 0 " + r + " " + r + "v" + (h - r) + 'z" fill="#257de0"/>';
+    if (n === 1 || n % 5 === 0) g += txt(x + bw / 2, y(0) + 15, n, 'text-anchor="middle"');
+    if (n === 5 || n === 9 || (n === 2 && W > 600)) g += txt(x + bw / 2, y(v) - 6, v.toFixed(1) + (W > 600 ? "%" : ""), 'text-anchor="middle" font-weight="700"');
+  }
+  g += txt(L + (W - L - R) / 2, H - 3, "string length in characters", 'text-anchor="middle"');
+  const old = box.querySelector("svg");
+  if (old) old.remove();
+  box.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-labelledby="chartTitle">' + g + "</svg>");
+  box.onpointermove = (ev) => {
+    const n = Math.floor((ev.clientX - box.getBoundingClientRect().left - L) / bw) + 1, tip = el("tip");
+    if (n < 1 || n > N) { tip.style.display = "none"; return; }
+    tip.innerHTML = "length " + n + ": " + p2(share(exact.p, n)) + (wl[n] ? "<br>EFF words: " + wl[n][0] + " of " + comma(wl[n][1]) : "");
+    tip.style.display = "block";
+    tip.style.left = Math.min(W - tip.offsetWidth - 4, Math.max(0, L + (n - 0.5) * bw - tip.offsetWidth / 2)) + "px";
+    tip.style.top = Math.max(0, y(share(exact.p, n)) - tip.offsetHeight - 22) + "px";
+  };
+  box.onpointerleave = () => { el("tip").style.display = "none"; };
+}
+let lastW = innerWidth;
+window.addEventListener("resize", () => { if (innerWidth === lastW) return; lastW = innerWidth; drawHex(); drawChart(); });
+
+// --------------------------------------------------------------------- Build
+document.querySelectorAll("pre[data-fn]").forEach((p) => {
+  const src = String(E[p.dataset.fn]).split("\n");
+  const pad = Math.min(99, ...src.slice(1).filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length));
+  p.textContent = src.length === 1 ? "const " + p.dataset.fn + " = " + src[0] : [src[0], ...src.slice(1).map((l) => l.slice(pad))].join("\n");
+});
+
+// ------------------------------------------------------------------- Measure
+// Runs after the first paint, one slice at a time, so the tool never waits.
+const pause = () => new Promise((r) => setTimeout(r));
+const DESC = E.fromBase64(DESC_B64).bytes;
+const LABELS = E.labelled(DESC, E.schemaFromDescriptor(DESC), ".google.protobuf.FileDescriptorProto");
+const longText = words.join(" ");
+const wrapped = (i) => { const b = F(1, "string", longText.slice(0, i + 1)); return { b, s: 0, e: b.length, truth: "message" }; };
+const SETS = [
+  ["descriptor.proto, string fields", "real", "string", () => LABELS.filter((x) => x.truth === "string")],
+  ["descriptor.proto, nested messages", "real", "message", () => LABELS.filter((x) => x.truth === "message")],
+  ["EFF long word list", "real words", "string", () => words.map(asStr)],
+  ["five-digit strings", "all 100,000", "string", () => range(100000, (i) => asStr(String(i).padStart(5, "0")))],
+  ["StringValue, text of 1 to 200 characters", "every length", "message", () => range(200, wrapped)],
+  ["map entry, word to number", "synthetic", "message", () => E.synthetic("map", 2000, 8401, words)],
+  ["Timestamp", "synthetic", "message", () => E.synthetic("timestamp", 2000, 8402, words)],
+  ["packed list, 1 to 16 numbers up to 127", "synthetic", "packed", () => E.synthetic("packed127", 2000, 8403, words)],
+  ["packed list, 1 to 16 numbers up to 9,999", "synthetic", "packed", () => E.synthetic("packed9999", 2000, 8404, words)],
+  ["16 random bytes, like a UUID", "synthetic", "bytes", () => E.synthetic("random16", 2000, 8405, words)],
+  ["32 random bytes, like a SHA-256", "synthetic", "bytes", () => E.synthetic("random32", 2000, 8406, words)]
+];
+const TALLY = [];
+let CLAIMS = {};
+const cell = (bad, n) => bad ? '<span class="warn">' + comma(bad) + "</span> (" + (100 * bad / n).toFixed(2) + "%)" : '<span class="ok">0</span>';
+async function measure() {
+  for (const s of SETS) {
+    const all = s[3](), sum = { n: 0, message: 0, text: 0, page: 0 };
+    for (let i = 0; i < all.length; i += 5000) {
+      const t = E.tally(all.slice(i, i + 5000));
+      for (const k in sum) sum[k] += t[k];
+      await pause();
+    }
+    TALLY.push(sum);
+    table("tRules", [{ l: "kind of value" }, { l: "source" }, { l: "truth" }, "samples", "message first, wrong", "text first, wrong", "this page, wrong"],
+      TALLY.map((t, i) => [SETS[i][0], SETS[i][1], SETS[i][2], comma(t.n), cell(t.message, t.n), cell(t.text, t.n), cell(t.page, t.n)]));
+  }
+  // every bold number in the prose, recomputed here
+  CLAIMS = {
+    words: comma(words.length), wordsHit: comma(TALLY[2].message), wordsPct: pct(TALLY[2].message, words.length),
+    zipHit: comma(TALLY[3].message), p5: share(exact.p, 5).toFixed(1) + "%", wrapHit: comma(TALLY[4].text),
+    descStr: comma(TALLY[0].n), descMsg: comma(TALLY[1].n), descWrong: comma(TALLY[0].message), packedPct: pct(TALLY[7].page, TALLY[7].n)
+  };
+}
+
+// ---------------------------------------------------------------- Self-check
+async function selfCheck() {
+  const out = []; const tests = [];
+  const t = (label, fn, detail = "") => tests.push([label, fn, detail]);
+  const P = (h) => E.parseMessage(B(h));
+  const errs = (h, c, at) => { const m = P(h); return !m.ok && m.error.code === c && m.error.offset === at; };
+  const read = (raw, type) => E.readingsVarint(raw).find((r) => r.type === type);
+  const same = (a, b) => HEX(a) === HEX(b);
+
+  t("guide example: <code>08 96 01</code> is field 1 = 150", () => { const f = P("08 96 01").fields; return f.length === 1 && f[0].field === 1 && f[0].raw === 150n; });
+  t("guide example: <code>12 07 …</code> is field 2 = \"testing\"", () => { const b = B("120774657374696e67"), f = E.parseMessage(b).fields[0]; return f.field === 2 && E.decodeUtf8(b, f.valStart, f.valEnd).text === "testing"; });
+  t("guide example: <code>1a 03 08 96 01</code> nests 150 in field 3", () => { const r = E.buildTree(B("1a03089601")).nodes[0]; return r.kind === "message" && r.f.field === 3 && r.children[0].f.raw === 150n; });
+  t("guide example: \"hello\" in field 4, packed 1, 2, 3 in field 5", () => { const b = B("220568656c6c6f2a03010203"), f = E.parseMessage(b).fields; return f[0].field === 4 && f[1].field === 5 && E.packedVarints(b, f[1].valStart, f[1].valEnd).values.join() === "1,2,3"; });
+  t("guide table: zigzag maps 0, -1, 1, -2 to 0, 1, 2, 3, and both ends of int32", () => [[0n, 0n], [-1n, 1n], [1n, 2n], [-2n, 3n], [0x7fffffffn, 0xfffffffen], [-0x80000000n, 0xffffffffn]].every(([a, z]) => E.zigzag(a) === z && E.unzigzag(z) === a));
+  t("every varint size from 1 to 10 bytes round-trips at its boundary", () => { for (let k = 0n; k < 64n; k++) for (const v of [(1n << k) - 1n, 1n << k]) { const b = E.encodeVarint(v), r = E.readVarint(b, 0, b.length); if (r.value !== v || r.n !== b.length || !r.canonical || E.varintSize(v) !== b.length) return false; } return true; }, "128 values");
+  t("the largest uint64 survives, which a JavaScript number cannot do", () => read(2n ** 64n - 1n, "uint64").value === 18446744073709551615n && BigInt(Number(18446744073709551615n)) !== 18446744073709551615n);
+  t("-1 as int32 is ten bytes, and as sint32 it is one", () => valueBytes("int32", -1).length === 10 && valueBytes("sint32", -1).length === 1);
+  t("those ten bytes read as -1 in int32 and int64, and do not fit uint32, sint32 or bool", () => { const v = 2n ** 64n - 1n; return read(v, "int32").value === -1n && read(v, "int32").fits && read(v, "int64").value === -1n && !read(v, "uint32").fits && !read(v, "sint32").fits && !read(v, "bool").fits; });
+  t("overlong <code>96 81 00</code> is still 150, and is flagged", () => { const f = P("08 96 81 00").fields[0]; return f.raw === 150n && f.canonical === false && same(E.canonicalBytes(B("08968100"), P("08968100").fields), B("089601")); });
+  t("a tenth byte of 7f keeps 64 bits and reports the rest as dropped", () => { const f = P("08 ff ff ff ff ff ff ff ff ff 7f").fields[0]; return f.raw === 2n ** 64n - 1n && f.dropped === true; });
+  t("an eleventh varint byte is an error at the varint, offset 1", () => errs("08" + "ff".repeat(10) + "01", "VARINT_TOO_LONG", 1));
+  t("each kind of truncation names its own offset", () => errs("80", "TRUNCATED_TAG", 0) && errs("08 96", "TRUNCATED_VARINT", 1) && errs("0a", "TRUNCATED_LENGTH", 1) && errs("08 01 0d 00 00", "TRUNCATED_FIXED", 3) && errs("08 96 01 0a 05 61", "LENGTH_PAST_END", 4));
+  t("fields before the error are kept, and nothing after it", () => { const m = P("08 96 01 0a 05 61"); return m.fields.length === 1 && m.fields[0].raw === 150n; });
+  t("field 0 and wire types 6 and 7 are errors", () => errs("00 01", "FIELD_ZERO", 0) && errs("0b 00 01 0c", "FIELD_ZERO", 1) && errs("0e 01", "BAD_WIRE_TYPE", 0) && errs("0f 01", "BAD_WIRE_TYPE", 0));
+  t("groups close, nest, mismatch and dangle correctly", () => P("0b 08 01 0c").ok && P("0b 13 14 0c").fields[0].children[0].field === 2 && errs("0b 08 01 14", "EGROUP_MISMATCH", 3) && errs("0b 08 01", "GROUP_UNCLOSED", 0) && errs("0c", "UNEXPECTED_EGROUP", 0));
+  t("100 nested groups parse and 101 do not", () => P("0b".repeat(100) + "0c".repeat(100)).ok && errs("0b".repeat(101) + "0c".repeat(101), "TOO_DEEP", 100));
+  t("field 536,870,911 is accepted and the next number up is not", () => P("f8 ff ff ff 0f 01").fields[0].field === 536870911 && errs("80 80 80 80 10 01", "TAG_OUT_OF_RANGE", 0));
+  t("reserved field 19,000 parses; the wire has no rule against it", () => P("c0 a3 09 01").fields[0].field === 19000);
+  t("a submessage split in two merges by gluing the payloads", () => { const b = B("0a0208010a021002"), o = E.occurrences(b, E.parseMessage(b).fields)[0]; return o.count === 2 && HEX(o.glued) === "08 01 10 02"; });
+  t("unknown fields come back byte for byte, odd spelling included", () => { const b = B("089601 1a0161 a08100 05"); return HEX(E.unknownBytes(b, E.parseMessage(b).fields, [1])) === "1a 01 61 a0 81 00 05"; });
+  t("floats print the shortest decimal that rounds back", () => E.float32Text(Math.fround(3.14)) === "3.14" && E.float32Text(Math.fround(0.1)) === "0.1" && E.readingsFixed(B("db0f4940"), 0, 4)[2].value === "3.1415927");
+  t("strict UTF-8 agrees with the browser's own decoder on 4,000 seeded samples", () => {
+    const r = E.prng(84), td = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }), lead = [0x41, 0x7f, 0x80, 0xbf, 0xc0, 0xc2, 0xdf, 0xe0, 0xed, 0xef, 0xf0, 0xf4, 0xf5, 0x90, 0xa0, 0x8f];
+    for (let i = 0; i < 4000; i++) {
+      const b = Uint8Array.from({ length: 1 + Math.floor(r() * 5) }, () => lead[Math.floor(r() * lead.length)]);
+      let want = null; try { want = td.decode(b); } catch (e) { want = null; }
+      const got = E.decodeUtf8(b, 0, b.length);
+      if (got.ok !== (want !== null) || (got.ok && got.text !== want)) return false;
+    }
+    return true;
+  });
+  t("<code>email</code> is a string here and a message under the other rule", () => { const b = ENC.encode("email"); return E.classify(b, 0, 5, "page") === "string" && E.classify(b, 0, 5, "message") === "message"; });
+  t("the exact count matches brute force on every five-digit string", () => { const c = E.countValid(5, range(10, (i) => 48 + i)); return c.valid[5] === BigInt(TALLY[3].message) && c.total[5] === 100000n; }, "100,000 strings");
+  t("the exact count matches brute force on every printable string of 1 or 2 characters and every lowercase one of 1 to 3", () => {
+    for (const [A, top, ref] of [[PRINTABLE, 2, exact.p], [LOWER, 3, exact.l]]) for (let n = 1; n <= top; n++) {
+      let hit = 0n; const b = new Uint8Array(n);
+      for (let i = 0; i < A.length ** n; i++) { let x = i; for (let k = 0; k < n; k++) { b[k] = A[x % A.length]; x = Math.floor(x / A.length); } if (E.parseMessage(b).ok) hit += 1n; }
+      if (hit !== ref.valid[n]) return false;
+    }
+    return true;
+  }, "27,398 strings");
+  t("one-field messages from field 4 to 15 with printable text defeat this page's rule", () => pageMiss === 12, "12 of 15 field numbers, as stated above");
+  t("hex and base64 of the same bytes agree, and an odd hex digit is an error", () => E.parseInput("CJYB").format === "base64" && same(E.parseInput("CJYB").bytes, E.parseInput("0x08, 0x96, 0x01").bytes) && !E.parseInput("08961").ok);
+  t("20,000 seeded random inputs: no exception, and no field ends past the input", () => {
+    const r = E.prng(8484);
+    for (let i = 0; i < 20000; i++) {
+      const b = Uint8Array.from({ length: Math.floor(r() * 48) }, () => Math.floor(r() * (i % 2 ? 256 : 48)));
+      const m = E.buildTree(b);
+      const walk = (ns, lo, hi) => ns.every((x) => x.f.start >= lo && x.f.end <= hi && x.f.end > x.f.start && walk(x.children, x.f.start, x.f.end));
+      if (!walk(m.nodes, 0, b.length)) return false;
+      if (!m.ok && !(m.error.offset >= 0 && m.error.offset <= b.length)) return false;
+    }
+    return true;
+  });
+  t("every bold number in the text equals the value computed on this load", () => [...document.querySelectorAll("[data-n]")].every((x) => x.textContent === CLAIMS[x.dataset.n]) && document.querySelectorAll("[data-n]").length === Object.keys(CLAIMS).length, Object.keys(CLAIMS).length + " numbers");
+
+  let bad = 0;
+  for (const [label, fn, detail] of tests) {
+    await pause();
+    let pass = false, note = detail;
+    try { pass = fn() === true; } catch (e) { note = "threw: " + e.message; }
+    if (!pass) { bad += 1; console.error("self-check failed: " + label + " " + note); }
+    out.push('<div><span class="' + (pass ? "ok" : "warn") + '">' + (pass ? "PASS" : "FAIL") + "</span><span>" + label + '</span><span class="m">' + note + "</span></div>");
+  }
+  const n = tests.length;
+  el("selftest").innerHTML = '<p class="note" style="margin:0 0 8px"><b class="' + (bad ? "warn" : "ok") + '">' + (bad ? n + " checks, " + bad + " FAILED" : n + " checks, all passing") + "</b></p>" + out.join("");
+}
+measure().then(selfCheck);
+</script>
+</body>
+</html>
