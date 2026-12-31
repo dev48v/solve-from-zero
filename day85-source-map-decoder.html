@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SolveFromZero &middot; Day 85 &mdash; Source map decoder: 409 answers, 86 right</title>
+<meta name="description" content="Paste a minified stack trace and a source map and get the original file, line and column. Also checks whether the map belongs to that build: in the example, the previous build's map answers 409 of 415 positions and gets 86 right." />
+<style>
+  :root { --ink:#0f172a; --sub:#475569; --line:#e2e8f0; --bg:#f8fafc; --accent:#1d4ed8; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Inter",system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1152px; margin:0 auto; padding:16px; }
+  @media (min-width:768px){ .wrap { padding:24px; } }
+  header { background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; }
+  @media (max-width:767px){ header { position:static; } }
+  header .wrap { padding-top:16px; padding-bottom:14px; }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 6px; }
+  h1 { font-size:19px; line-height:1.45; font-weight:900; margin:0 0 12px; }
+  @media (min-width:768px){ h1 { font-size:22px; } }
+  h2 { font-size:24px; font-weight:900; margin:0 0 8px; }
+  h3 { font-size:19px; font-weight:800; margin:20px 0 6px; }
+  p { line-height:1.6; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { font:inherit; font-size:14px; font-weight:600; padding:8px 20px; border:0; border-radius:8px; background:#f1f5f9; cursor:pointer; }
+  .tabs button.tab-active { background:#0f172a; color:#fff; }
+  .hidden { display:none; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(15,23,42,.12); padding:20px; min-width:0; }
+  @media (max-width:500px){ .card { padding:14px; } }
+  .stack > * + * { margin-top:20px; }
+  .grid2 { display:grid; gap:16px 20px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px){ .grid2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .lbl { display:block; font-size:12px; font-weight:800; letter-spacing:.1em; color:#64748b; margin:0 0 6px; }
+  .note { font-size:12.5px; color:#475569; margin:8px 0 0; line-height:1.55; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11.5px; overflow-x:auto; line-height:1.35; margin:0; white-space:pre; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#f1f5f9; padding:1px 4px; border-radius:4px; font-size:.92em; overflow-wrap:anywhere; }
+  .tblwrap { overflow-x:auto; }
+  .tblwrap + .tblwrap { margin-top:14px; }
+  table.num { border-collapse:collapse; width:100%; min-width:560px; }
+  table.wide { min-width:760px; }
+  table.slim { min-width:0; }
+  table.num td, table.num th { padding:4px 9px; font-variant-numeric:tabular-nums; vertical-align:top; }
+  table.num th { font-size:11px; letter-spacing:.05em; color:#64748b; text-align:right; font-weight:700; }
+  table.num th:first-child, table.num td:first-child, table.num td.l, table.num th.l { text-align:left; }
+  table.num td { text-align:right; font-size:12.5px; border-top:1px solid var(--line); }
+  tr.here td { background:#f0fdfa; font-weight:700; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:800; }
+  .pill.good { background:#dcfce7; color:#166534; }
+  .pill.bad { background:#fee2e2; color:#991b1b; }
+  .pill.amb { background:#fef3c7; color:#854d0e; }
+  .pill.off { background:#f1f5f9; color:#475569; }
+  .ok { color:#166534; font-weight:800; }
+  .warn { color:#991b1b; font-weight:800; }
+  #selftest div { display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); align-items:start; }
+  #selftest div span.m { grid-column:2; font-size:11.5px; color:#64748b; }
+  .ctl { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+  .ctl button, .ctl .file { font:inherit; font-size:13px; font-weight:700; padding:6px 12px; min-height:34px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; color:var(--ink); }
+  .ctl .file { display:inline-flex; align-items:center; position:relative; overflow:hidden; }
+  .ctl .file input { position:absolute; inset:0; opacity:0; cursor:pointer; font-size:0; }
+  .ctl .file:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+  .ctl select, .ctl input[type=number], .ctl input[type=text] { font:inherit; font-size:13px; padding:6px 8px; min-height:34px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); max-width:100%; }
+  .ctl input[type=number] { width:84px; }
+  textarea { width:100%; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:1.55;
+             padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); resize:vertical; }
+  .err { background:#fee2e2; color:#991b1b; border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; line-height:1.55; margin-top:10px; }
+  .err code { background:#fff; color:#7f1d1d; }
+  .err mark { background:#991b1b; color:#fff; }
+  .hint { background:#fef9c3; color:#713f12; border-radius:10px; padding:10px 12px; font-size:13px; margin-top:10px; line-height:1.55; }
+  .step { font-size:11px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 6px; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .frames { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .fr { display:block; width:100%; text-align:left; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px; line-height:1.5; border:0; border-top:1px solid var(--line); background:#fff; color:var(--ink); padding:5px 10px; overflow-wrap:anywhere; }
+  .fr:first-child { border-top:0; }
+  button.fr { cursor:pointer; }
+  button.fr:hover { background:#f8fafc; }
+  .fr.sel { background:#eff6ff; box-shadow:inset 3px 0 0 var(--accent); }
+  .fr b { font-weight:800; }
+  .fr .src { display:block; color:#64748b; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fr.dim, .fr.dim b { color:#94a3b8; font-weight:400; }
+  .fr.txt { color:#475569; }
+  .fr.bad b { color:#991b1b; }
+  .pane { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:1.7; border:1px solid var(--line); border-radius:10px; padding:6px 0; height:330px; overflow:auto; background:#fff; position:relative; }
+  .pane .ln { display:grid; grid-template-columns:44px minmax(0,1fr); }
+  .pane .ln > i { font-style:normal; color:#94a3b8; text-align:right; padding-right:10px; user-select:none; }
+  .pane .tx { white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-all; cursor:pointer; padding-right:8px; min-height:1.7em; }
+  #org .tx { word-break:normal; }
+  .pane .ln.cur { background:#f8fafc; }
+  .pane .gap { color:#64748b; padding:2px 10px 2px 44px; font-style:italic; }
+  .pane .a { background:#dbe8fb; } .pane .b { background:#ebe1fa; }
+  .pane .no { color:#94a3b8; } .pane .dm { background:#fee2e2; }
+  .pane .tw { background:#c5f0e6; }
+  .pane .on { background:#0e3d7e; color:#fff; border-radius:2px; }
+  .pane .at { box-shadow:inset 0 -2px 0 #f59e0b; }
+  .bar { display:flex; gap:10px; align-items:center; min-height:28px; margin:0 0 6px; }
+  .bar .lbl { margin:0; }
+  .bar select { font:inherit; font-size:12.5px; padding:2px 6px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--ink); min-width:0; max-width:100%; }
+  .key { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:#475569; margin-right:14px; }
+  .key i { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  .sum { font-size:13px; color:#334155; margin:0; line-height:1.55; }
+  .two { display:block; }
+  details summary { cursor:pointer; font-size:13px; font-weight:700; color:var(--accent); padding:6px 0; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, .pane:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  a { color:var(--accent); }
+  footer { border-top:1px solid var(--line); margin-top:28px; padding:18px 0 40px; font-size:13px; color:#475569; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="kicker">SOLVEFROMZERO &middot; DAY 85</p>
+    <h1>
+      Decode a source map &mdash; and catch the map from another build, which
+      answered 409 of 415 positions here and got 86 right.
+    </h1>
+    <div class="tabs">
+      <button id="tabLook" class="tab-active" onclick="showTab('look')">Look</button>
+      <button id="tabUnd" onclick="showTab('und')">Understand</button>
+      <button id="tabBuild" onclick="showTab('build')">Build</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="look" class="stack">
+  <div class="card">
+    <div class="ctl">
+      <select id="preset" aria-label="Load an example"></select>
+      <label class="file">Open .map<input type="file" id="mapFile" accept=".map,.json,application/json" aria-label="Open a source map file" /></label>
+      <label class="file">Open generated file<input type="file" id="codeFile" accept=".js,.mjs,.cjs,.css,text/javascript" aria-label="Open the generated file" /></label>
+      <span id="fitPill"></span>
+    </div>
+    <div class="grid2">
+      <div>
+        <label class="lbl" for="stackIn">STACK TRACE FROM PRODUCTION</label>
+        <textarea id="stackIn" rows="9" spellcheck="false" wrap="soft" placeholder="TypeError: ...&#10;    at u (https://host/app.min.js:1:75)"></textarea>
+      </div>
+      <div>
+        <span class="lbl">THE SAME TRACE, THROUGH THE MAP</span>
+        <div class="frames" id="frames"></div>
+        <div class="ctl" style="margin:8px 0 0">
+          <button id="copy">Copy</button>
+          <select id="script" class="hidden" aria-label="Which script does this map describe?"></select>
+          <span class="sum" id="copied" role="status"></span>
+        </div>
+      </div>
+    </div>
+    <div id="msgs"></div>
+    <details id="own" style="margin-top:8px">
+      <summary>Paste a map and a generated file</summary>
+      <div class="grid2" style="margin-top:8px">
+        <div>
+          <label class="lbl" for="mapIn">SOURCE MAP (JSON)</label>
+          <textarea id="mapIn" rows="8" spellcheck="false"></textarea>
+        </div>
+        <div>
+          <label class="lbl" for="codeIn">GENERATED FILE (OPTIONAL)</label>
+          <textarea id="codeIn" rows="8" spellcheck="false"></textarea>
+        </div>
+      </div>
+      <div class="ctl" style="margin:10px 0 0">
+        <label class="note" style="margin:0" for="base">Map URL, only used to resolve relative paths</label>
+        <input id="base" type="text" placeholder="https://host/assets/app.min.js.map" style="flex:1;min-width:200px" />
+      </div>
+    </details>
+    <p class="note">Your files are read and decoded inside this page. Nothing is uploaded.</p>
+  </div>
+
+  <div class="card">
+    <div class="ctl">
+      <label class="note" style="margin:0" for="gl">Generated line</label><input id="gl" type="number" min="1" value="1" />
+      <label class="note" style="margin:0" for="gc">column</label><input id="gc" type="number" min="1" value="1" />
+      <button id="prev" aria-label="Previous segment">&lsaquo;</button><button id="next" aria-label="Next segment">&rsaquo;</button>
+      <span class="sum" id="where"></span>
+    </div>
+    <div class="grid2">
+      <div>
+        <div class="bar"><span class="lbl" id="genName">GENERATED</span></div>
+        <div class="pane" id="gen" tabindex="0" aria-label="Generated code. Click a character to find its source."></div>
+      </div>
+      <div>
+        <div class="bar"><span class="lbl">ORIGINAL</span>
+          <select id="srcSel" aria-label="Original file"></select></div>
+        <div class="pane" id="org" tabindex="0" aria-label="Original source. Click a character to find it in the generated code."></div>
+      </div>
+    </div>
+    <p style="margin:10px 0 0">
+      <span class="key"><i style="background:#0e3d7e"></i>selected</span>
+      <span class="key"><i style="background:#c5f0e6"></i>same source position</span>
+      <span class="key"><i style="background:linear-gradient(90deg,#dbe8fb 50%,#ebe1fa 50%)"></i>one segment each</span>
+      <span class="key"><i style="background:#fff;border:1px solid #cbd5e1"></i>grey text: nothing in the map</span>
+    </p>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>The segment</h2>
+      <p class="sum" id="segHead" style="margin-bottom:8px"></p>
+      <div class="tblwrap"><table class="num slim" id="tField"></table></div>
+      <p class="note" id="segNote"></p>
+    </div>
+    <div class="card">
+      <h2>Does this map belong to this file?</h2>
+      <p class="sum" id="fitHead" style="margin-bottom:8px"></p>
+      <div class="tblwrap"><table class="num slim" id="tFit"></table></div>
+      <p class="note" id="fitNote"></p>
+    </div>
+  </div>
+</section>
+
+<section id="und" class="stack hidden">
+
+  <div class="card">
+    <h2>A map is a list of "this came from there"</h2>
+    <p class="step">STEP 1 &middot; THE FILE</p>
+    <p>
+      A minifier turns many readable files into a few long lines. When the result
+      crashes, the browser reports a position in those long lines, which tells you
+      almost nothing. The minifier can also write a <b>source map</b>: a JSON file
+      that says, for each piece of its output, which file, line and column it came
+      from. All of that sits in one string called <code>mappings</code>. The other
+      fields are lists that the string points into. The example on this page is a
+      real one: three small files that I bundled with esbuild 0.25.12.
+    </p>
+    <div class="tblwrap"><table class="num" id="tMap"></table></div>
+    <p class="note">The format is defined by <a href="https://tc39.es/ecma426/">ECMA-426</a>. I worked from the draft dated December 14, 2026.</p>
+  </div>
+
+  <div class="card">
+    <h2>Numbers written in letters</h2>
+    <p class="step">STEP 2 &middot; BASE64 VLQ</p>
+    <p>
+      Each character stands for six bits. Five carry the number and the sixth means
+      "another character follows", so small numbers take one letter and large ones take
+      up to seven. The lowest bit of the first character is the <b>sign</b>, which is
+      why 1 is <code>C</code> and &minus;1 is <code>D</code>. The standard limits a
+      number to 32 bits including the sign. That leaves one odd spelling:
+      <code>B</code> would be "minus zero", and the standard says it means
+      &minus;2<sup>31</sup>. The standard's own sample map contains
+      <code>AAAB</code>, so by that rule its original column is
+      &minus;2,147,483,648. The sample is there to show the layout, but it is a good
+      first test for a decoder.
+    </p>
+    <div class="tblwrap"><table class="num" id="tVlq"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Semicolons, commas, and one, four or five numbers</h2>
+    <p class="step">STEP 3 &middot; SEGMENTS</p>
+    <p>
+      A semicolon ends a line of the generated file. Commas separate
+      <b>segments</b> within a line. A segment with four numbers says: at this
+      generated column, the code comes from this source, this line and this column. A
+      fifth number points into <code>names</code> and gives the name the token had
+      before it was shortened. A segment with one number says that the code from here
+      on has no source at all. Two, three or six numbers are an error. Lines and
+      columns are counted from zero, and a column counts UTF-16 units, so an emoji is
+      two columns wide.
+    </p>
+    <div class="tblwrap"><table class="num" id="tSeg"></table></div>
+    <p class="note">The first six segments of the example. Every number in the "written" column is a difference, which is the next step.</p>
+  </div>
+
+  <div class="card">
+    <h2>Four totals carry on. One starts again.</h2>
+    <p class="step">STEP 4 &middot; RUNNING TOTALS</p>
+    <p>
+      To keep the numbers small, every field stores the <b>difference</b> from the
+      previous segment, so you have to add as you read. The source, original line,
+      original column and name keep their totals from one line to the next. The
+      generated column does not: it goes back to zero at every semicolon. This is the
+      classic bug in a home-made decoder, and it hides well, because the first line
+      comes out right either way. In the example, resetting all five totals breaks
+      <b data-n="resetAll">93</b> of the <b data-n="segs">121</b> segments. Never
+      resetting the column breaks the same <b data-n="resetNone">93</b>: all of them
+      except the first line.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tTot"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Most positions have no entry of their own</h2>
+    <p class="step">STEP 5 &middot; NEAREST TO THE LEFT</p>
+    <p>
+      The example has <b data-n="chars">415</b> characters of code and only
+      <b data-n="segs">121</b> segments. A position between two segments belongs to
+      the nearest one on its <b>left</b>, on the same line. What if nothing is to the
+      left? Two of the libraries I tried answer "nothing". The lookup in the standard
+      and the one in Node do not look at line breaks: they step back to the last
+      segment of an earlier line and return that. In <b data-x="pairs">410</b> real
+      maps from npm packages, <b data-x="nonePct">18.9%</b> of all character
+      positions have nothing to their left: indentation, and lines that the map does
+      not mention. This page says "nothing" too, and shows the other answer next to it.
+    </p>
+    <div class="tblwrap"><table class="num" id="tNear"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Off by one, and off by browser</h2>
+    <p class="step">STEP 6 &middot; COUNTING FROM ONE</p>
+    <p>
+      The map counts lines and columns from 0. Stack traces count both from 1, so
+      <code>:1:75</code> means line 0, column 74. If you forget to
+      subtract from the column, <b data-n="offBy">119</b> of
+      <b data-n="chars">415</b> positions change their answer, and none of the five
+      frames below is one of them. That is how the bug gets through a test. Browsers
+      also disagree about where a failing expression is. I ran the example in Chromium and in
+      WebKit. For the crash itself, WebKit points one column further left, at the dot
+      before <code>price</code>. That character belongs to the segment before, so the
+      same crash through the same map lands on a different source line.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tEng"></table></div>
+    <p class="note">Captured from Chromium 145.0.7632.6 and WebKit 26.0, the builds that come with Playwright. I had no Firefox here; its trace format is tested with the sample on <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/stack">MDN</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Code that came from nowhere</h2>
+    <p class="step">STEP 7 &middot; ONE-FIELD SEGMENTS</p>
+    <p>
+      A bundler adds code of its own, such as the <code>(()=&gt;{ &hellip; })()</code>
+      around the example. A one-number segment is how a map says "this part has no
+      source". In practice they are rare: the <b data-x="pairs">410</b> maps I checked
+      hold <b data-x="pairSegs">334,697</b> segments and not one of them has a single
+      field. esbuild leaves it out too, so the last frame of the example, which is the
+      wrapper calling itself, is reported as the end of <code>main.js</code>. Below is
+      the same lookup after I added the missing segment. When a frame points at the
+      very last line of a file, check whether it is really the wrapper.
+    </p>
+    <div class="tblwrap"><table class="num" id="tNone"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Whose name is it?</h2>
+    <p class="step">STEP 8 &middot; NAMES, SOURCES AND THE IGNORE LIST</p>
+    <p>
+      A frame says "in function <code>u</code>, at column 75". The name stored at
+      column 75 is the name of the thing <i>used</i> there, not of the function around
+      it. To name the function, look one frame down: that is the line that made the
+      call, so the word there is the function's name. This page does that, and keeps
+      the short name when the call is not visible. The lists have their own rules.
+      <code>sourceRoot</code> is glued to the front of every source, even an absolute
+      one. An empty <code>sourceRoot</code> is common, <b data-x="rootEmpty">44</b> of
+      my <b data-x="pairs">410</b> maps have one, and I treat it as missing; the draft
+      read to the letter would add a slash. <code>sourcesContent</code> may be missing, and then a map can give you
+      positions but no code. <code>ignoreList</code> marks files that a debugger should
+      treat as somebody else's.
+    </p>
+    <div class="tblwrap"><table class="num" id="tNames"></table></div>
+    <div class="tblwrap"><table class="num" id="tRoot"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>A map made of maps</h2>
+    <p class="step">STEP 9 &middot; SECTIONS</p>
+    <p>
+      If you join two bundles into one file, you do not have to rewrite their maps. An
+      <b>index map</b> has a <code>sections</code> list, and each entry holds a
+      complete map and the position where its file was pasted in. The line offset moves
+      every segment. The column offset moves only those on the section's first line,
+      because later lines start at column 0 again. Source and name numbers restart in
+      each section. In this example both files share one line, so everything in the
+      second section moves right. Sections must be in order and must not overlap, and
+      one index map may not contain another.
+    </p>
+    <div class="tblwrap"><table class="num" id="tIdx"></table></div>
+    <div class="tblwrap"><table class="num" id="tIdxF"></table></div>
+    <p class="note">esbuild wrote no ignore list. This page adds one, so that the example has a third-party file in it.</p>
+  </div>
+
+  <div class="card">
+    <h2>The wrong map does not fail</h2>
+    <p class="step">STEP 10 &middot; A MAP FROM ANOTHER BUILD</p>
+    <p>
+      Nothing in the standard ties a map to its file. If the server still has last
+      week's map, every lookup succeeds and most of the answers are wrong. For the
+      example I built the project twice. The second build has one more function,
+      <code>bulkDiscount</code>. The old map answers <b data-n="oldAns">409</b> of
+      <b data-n="chars">415</b> positions in the new file and gets
+      <b data-n="oldOk">86</b> right. The last two frames below are correct, which
+      makes the first three easier to believe.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tOld"></table></div>
+    <h3>How to spot it</h3>
+    <p>
+      The standard says a segment starts where a token starts, or somewhere inside a
+      string or a comment. So put the segments on the file and look: in the right file
+      almost none begin in the middle of a word. In the example, the right map has
+      <b data-n="midRight">0</b> of those and the old one has
+      <b data-n="midOld">21</b>. A few are normal, because strings are allowed, so
+      this page calls a map wrong when 6 of any 40 neighbouring segments start inside
+      a word, or when one points past the end of a line. I set that limit after
+      looking at the measurements below, so read them as a fit to this data, not as a
+      promise about yours.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tSpot">
+      <tr><th>what I tested</th><th>maps</th><th>called wrong</th><th class="l">detail</th></tr>
+      <tr><td>npm packages with their own map</td><td data-x="pairs">410</td><td data-x="pairWrong">0</td><td class="l">at most <span data-x="pairWorst">3</span> of 40 inside a word; <span data-x="pairUnknown">80</span> have fewer than 40 segments, so the page says "cannot tell"</td></tr>
+      <tr><td>a 28 KB bundle rebuilt with one function added, each time in another place, read with the first map</td><td data-x="rebuilds">67</td><td data-x="rebuildsHit">67</td><td class="l">the old map answered <span data-x="rebuildAns">99.7%</span> of positions every time and was right for <span data-x="rebuildMin">1.8%</span> to <span data-x="rebuildMax">99.4%</span> of them, median <span data-x="rebuildMed">16.4%</span></td></tr>
+      <tr><td>files from four @babel packages read with the map of another release, where the two maps differ</td><td data-x="release">40</td><td data-x="releaseHit">34</td><td class="l">the <span data-x="releaseMiss">6</span> it missed were maps that still gave the right answer for <span data-x="releaseMissMin">99.6%</span> or more of the segments</td></tr>
+    </table></div>
+    <p class="note">In <span data-x="rebuildAt">65</span> of the <span data-x="rebuilds">67</span> rebuilds the first wrong answer was at the new function, and in the other two it came earlier, once by <span data-x="rebuildEarly">990</span> characters. From there on the old map was right for <span data-x="afterMed">2.0%</span> of positions in the median case and <span data-x="afterMax">20.3%</span> in the best one. The page reports where the trouble starts, and that was never more than <span data-x="rebuildLag">50</span> characters late.</p>
+    <p class="note">The clean fix is on the build side: a <b>debug ID</b> written into both files. It is a <a href="https://github.com/tc39/ecma426/blob/main/proposals/debug-id.md">stage 2 proposal</a>, and this page compares the two IDs when both are there.</p>
+  </div>
+
+  <div class="card">
+    <h2>A broken map gets an error, not an answer</h2>
+    <p class="step">STEP 11 &middot; ERRORS</p>
+    <p>
+      The standard lets a decoder carry on after most mistakes, and many do. For a
+      debugger that is a sensible choice. For a person reading one line of a crash
+      report it is not. So this page stops at the first character that cannot be
+      right and shows it to you. There is one exception: a segment that is well formed
+      but points at a source that does not exist. That one is marked as damaged and
+      gives no position, and the rest of the map still works.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tErr"></table></div>
+    <h3>Same map, four decoders</h3>
+    <p>
+      Measured results for one lookup each. Positions are written as line:column,
+      counted from 1, in a file called <code>a.js</code>.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tFour">
+      <tr><th>mappings</th><th class="l">what is odd</th><th class="l">this page</th><th class="l">Node 22.17.1</th><th class="l">trace-mapping 0.3.31</th><th class="l">source-map-js 1.2.1</th></tr>
+      <tr data-m="AAAA;IACA" data-l="1" data-c="0"><td class="mono">AAAA;IACA</td><td class="l">looking left of the first segment on line 2</td><td class="l">nothing here</td><td class="l">1:1</td><td class="l">nothing</td><td class="l">nothing</td></tr>
+      <tr data-m="AAAA,E" data-l="0" data-c="5"><td class="mono">AAAA,E</td><td class="l">the last segment has one field</td><td class="l">no source</td><td class="l">1:1</td><td class="l">nothing</td><td class="l">nothing</td></tr>
+      <tr data-m="AAAA,AACA" data-l="0" data-c="3"><td class="mono">AAAA,AACA</td><td class="l">two segments at one column</td><td class="l">2:1, and 1:1</td><td class="l">2:1</td><td class="l">2:1</td><td class="l">1:1</td></tr>
+      <tr data-m="AAAggggggE" data-l="0" data-c="0"><td class="mono">AAAggggggE</td><td class="l">a number that needs 33 bits</td><td class="l">error</td><td class="l">1:1</td><td class="l">1:1</td><td class="l">1:1</td></tr>
+      <tr data-m="AA!A" data-l="0" data-c="0"><td class="mono">AA!A</td><td class="l">a character that is not base64</td><td class="l">error</td><td class="l">1:1</td><td class="l">1:1</td><td class="l">error</td></tr>
+      <tr data-m="AAAB" data-l="0" data-c="0"><td class="mono">AAAB</td><td class="l">column &minus;2<sup>31</sup>, as in the standard's sample</td><td class="l">damaged</td><td class="l">1:-2147483647</td><td class="l">1:-2147483647</td><td class="l">1:1</td></tr>
+    </table></div>
+    <p class="note">What this page leaves out: it does not fetch maps, read WebAssembly or CSS comments, follow a map to a second map, or use the proposals for scopes and range mappings. It cannot recover positions that the build tool never wrote.</p>
+  </div>
+
+</section>
+
+<section id="build" class="stack hidden">
+  <div class="card">
+    <h2>One number</h2>
+    <p class="step">STEP 1 &middot; VLQDECODE</p>
+    <p>
+      It uses multiplication, not <code>&lt;&lt;</code>, because shifts wrap at 32
+      bits and turn a number that is too big into a small wrong one. Zero digits at
+      the end are legal, so the size check looks at the value and not at the length.
+    </p>
+    <pre data-fn="vlqDecode"></pre>
+  </div>
+  <div class="card">
+    <h2>One segment</h2>
+    <p class="step">STEP 2 &middot; READSEGMENT</p>
+    <p>
+      This knows the shape and nothing else: one, four or five numbers, and then a
+      comma, a semicolon or the end. Every failure carries the offset of the character
+      that caused it.
+    </p>
+    <pre data-fn="readSegment"></pre>
+  </div>
+  <div class="card">
+    <h2>The running totals</h2>
+    <p class="step">STEP 3 &middot; DECODESTEPS</p>
+    <p>
+      One line resets <code>col</code>. Nothing resets the others. Segments go into
+      columns of numbers because a large bundle has hundreds of thousands of them. A
+      line may be out of order, so it is sorted, and the sort is stable because two
+      segments can share a column.
+    </p>
+    <pre data-fn="decodeSteps"></pre>
+  </div>
+  <div class="card">
+    <h2>Sections</h2>
+    <p class="step">STEP 4 &middot; READINDEX</p>
+    <p>
+      Each section is decoded like a map of its own, with an offset added. The order
+      check compares a section with the last segment of the one before it.
+    </p>
+    <pre data-fn="readIndex"></pre>
+  </div>
+  <div class="card">
+    <h2>Nearest to the left</h2>
+    <p class="step">STEP 5 &middot; FIND</p>
+    <p>
+      A binary search for the last segment at or before the position.
+      <code>sameLine</code> is the whole difference between this page's answer and the
+      one in the standard.
+    </p>
+    <pre data-fn="find"></pre>
+  </div>
+  <div class="card">
+    <h2>The way back</h2>
+    <p class="step">STEP 6 &middot; GENERATED</p>
+    <p>
+      One source position can end up in several places, so this returns a list. Two
+      plain passes over the segments are fast enough that no second index is needed.
+    </p>
+    <pre data-fn="generated"></pre>
+  </div>
+  <div class="card">
+    <h2>Reading and rewriting a trace</h2>
+    <p class="step">STEP 7 &middot; STACK TRACES</p>
+    <p>
+      Two formats cover the browsers: <code>at fn (url:line:column)</code> and
+      <code>fn@url:line:column</code>. Anything without both numbers is passed
+      through. The minus one happens in <code>rewriteStack</code> and nowhere else.
+    </p>
+    <pre data-fn="parseStack"></pre>
+    <pre data-fn="rewriteStack" style="margin-top:8px"></pre>
+    <pre data-fn="calleeAt" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>Is it the right map?</h2>
+    <p class="step">STEP 8 &middot; FITSTEPS</p>
+    <p>
+      A sliding count over 40 neighbours, so a map that is right for most of the file
+      and wrong at the end is still caught. My first idea was to compare property
+      names on both sides. It failed on correct maps, because compilers add property
+      names of their own, so it is shown as evidence and does not decide anything.
+    </p>
+    <pre data-fn="fitSteps"></pre>
+  </div>
+  <div class="card">
+    <h2>Self-check</h2>
+    <p class="step">STEP 9 &middot; RUNNING NOW, IN YOUR BROWSER</p>
+    <p class="note" style="margin:0 0 10px">
+      The same engine as the tool above, checked against values printed in the
+      standard, the two esbuild maps, and seeded random maps.
+    </p>
+    <div id="selftest"><p class="note">Checks are running.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p style="margin:0 0 8px">SolveFromZero &middot; Day 85 &middot; Source map decoder.
+    Format: <a href="https://tc39.es/ecma426/">ECMA-426, Source map format specification</a>.
+    Stack traces: <a href="https://v8.dev/docs/stack-trace-api">V8 stack trace API</a>.</p>
+  <p style="margin:0">Example code is mine; minified output and maps by esbuild 0.25.12. Nothing you open or paste leaves this page.</p>
+</footer>
+</div>
+
+<script>
+// ===== ENGINE:BEGIN =====
+// ======================================================================
+// A source map decoder, written from ECMA-426 (draft of December 14, 2026).
+//
+// Three layers:
+//   DECODE  - base64 VLQ, segments, running totals. Right, or an error that
+//             names the character where it went wrong.
+//   LOOK UP - which segment covers a position, in both directions.
+//   DOUBT   - does this map belong to this file? Every test here is evidence,
+//             so the answer can also be "cannot tell".
+//
+// Inside the engine all lines and columns are 0-based, like the map itself.
+// Stack traces are 1-based, and rewriteStack is the only place that converts.
+// ======================================================================
+const ENGINE = (() => {
+
+  // ------------------------------------------------------------ base64 VLQ
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const DIGIT = new Map([...B64].map((c, i) => [c, i]));
+  const TWO31 = 2147483648, TWO32 = 4294967296;
+
+  // One number, starting at `pos`. Five value bits per character, lowest group
+  // first; 32 means "one more character"; the lowest bit of all is the sign.
+  // Plain arithmetic instead of << because << wraps at 32 bits without a word.
+  function vlqDecode(s, pos) {
+    let unsigned = 0, weight = 1, i = pos;
+    for (;;) {
+      const d = i < s.length ? DIGIT.get(s[i]) : undefined;
+      if (d === undefined) return { err: i === pos ? "NO_NUMBER" : "CUT_SHORT", at: i };
+      i += 1;
+      if (d % 32) unsigned += (d % 32) * weight;
+      if (unsigned >= TWO32) return { err: "TOO_BIG", at: pos };
+      if (d < 32) break;
+      weight *= 32;
+    }
+    const half = Math.floor(unsigned / 2);
+    if (unsigned % 2 === 0) return { value: half, next: i };
+    return { value: half === 0 ? -TWO31 : -half, next: i };   // "B" is -2^31, not -0
+  }
+
+  function vlqEncode(n) {
+    if (!Number.isInteger(n) || n < -TWO31 || n >= TWO31) throw new RangeError(n + " does not fit in 32 bits");
+    let u = n === -TWO31 ? 1 : n < 0 ? -n * 2 + 1 : n * 2, out = "";
+    do { const d = u % 32; u = Math.floor(u / 32); out += B64[u > 0 ? d + 32 : d]; } while (u > 0);
+    return out;
+  }
+
+  // -------------------------------------------------------------- mappings
+  const FIELD = ["generated column", "source", "original line", "original column", "name"];
+  const fail = (code, text, more) => { throw Object.assign(new Error(text), { code }, more); };
+  const show = (c) => c === undefined ? "the end of the string" : c < " " ? "a control character" : "'" + c + "'";
+
+  // One segment starting at `pos`: its raw deltas, before any running total.
+  function readSegment(s, pos) {
+    const deltas = [];
+    let i = pos;
+    for (;;) {
+      const v = vlqDecode(s, i);
+      if (v.err) {
+        if (v.err === "TOO_BIG") fail(v.err, "the " + (FIELD[deltas.length] || "extra") + " number does not fit in 32 bits", { at: v.at });
+        if (v.err === "CUT_SHORT") fail(v.err, "a number is cut short: " + show(s[v.at]) + " follows a character that promises more", { at: v.at });
+        fail(v.err, (deltas.length ? "" : "empty segment: ") + show(s[v.at]) + " is where a base64 character should be", { at: v.at });
+      }
+      deltas.push(v.value); i = v.next;
+      if (i === s.length || s[i] === "," || s[i] === ";") break;
+      if (deltas.length === 5) fail("FIELD_COUNT", "a segment has more than 5 fields", { at: pos });
+    }
+    if (deltas.length === 2 || deltas.length === 3) fail("FIELD_COUNT", "a segment has " + deltas.length + " fields; only 1, 4 or 5 are allowed", { at: pos });
+    return { deltas, next: i };
+  }
+
+  // Segments are kept as columns of numbers, not objects: a real bundle has a
+  // million of them. `n` is the field count, `bad` marks a segment that points
+  // outside the map's own lists.
+  const emptyTable = () => ({ line: [], col: [], src: [], ol: [], oc: [], nm: [], n: [], bad: [], at: [], sec: [] });
+
+  // The running totals. `col` starts again on every line; the other four never
+  // do. It is a generator so that a page can pause it: a map with a million
+  // segments then blocks nothing.
+  function* decodeSteps(s, nSources, nNames, into = emptyTable(), sec = 0, dLine = 0, dCol = 0, problems = []) {
+    let line = 0, col = 0, src = 0, ol = 0, oc = 0, nm = 0, i = 0, first = into.col.length, sorted = true;
+    const closeLine = () => {                                  // stable sort, only when it is needed
+      if (!sorted) sortTail(into, first);
+      first = into.col.length; sorted = true;
+    };
+    while (i < s.length) {
+      if (s[i] === ";") { closeLine(); line += 1; col = 0; i += 1; continue; }
+      let seg;
+      try { seg = readSegment(s, i); }
+      catch (e) { e.line = line; e.seg = into.col.length - first; throw e; }
+      const d = seg.deltas, k = into.col.length;
+      const oops = (code, text) => problems.push({ code, text, at: i, line, seg: k - first, sec });
+      col += d[0];
+      if (col < 0) fail("NEGATIVE_COLUMN", "a segment starts at generated column " + col, { at: i, line, seg: k - first });
+      let bad = 0;
+      if (d.length > 1) {
+        src += d[1]; ol += d[2]; oc += d[3];
+        if (src < 0 || src >= nSources) { bad = 1; oops("SOURCE_RANGE", "source number " + src + " does not exist; the map lists " + nSources); }
+        else if (ol < 0 || oc < 0) { bad = 1; oops("NEGATIVE_ORIGINAL", "the original position is line " + ol + ", column " + oc); }
+      }
+      if (d.length === 5) {
+        nm += d[4];
+        if (nm < 0 || nm >= nNames) { bad |= 2; oops("NAME_RANGE", "name number " + nm + " does not exist; the map lists " + nNames); }
+      }
+      if (k > first && col < into.col[k - 1] - (line === 0 ? dCol : 0)) sorted = false;
+      into.line.push(line + dLine); into.col.push(line === 0 ? col + dCol : col);
+      into.src.push(src); into.ol.push(ol); into.oc.push(oc); into.nm.push(nm);
+      into.n.push(d.length); into.bad.push(bad); into.at.push(i); into.sec.push(sec);
+      if (k % 16384 === 16383) yield i;
+      i = seg.next;
+      if (s[i] === ",") {
+        i += 1;
+        if (i === s.length || s[i] === "," || s[i] === ";") fail("NO_NUMBER", "empty segment: a comma with nothing after it", { at: i - 1, line, seg: into.col.length - first });
+      }
+    }
+    closeLine();
+    return { table: into, lines: line + 1, problems };
+  }
+
+  const finish = (steps) => { let r; do r = steps.next(); while (!r.done); return r.value; };
+  const decodeMappings = (...args) => finish(decodeSteps(...args));
+
+  function sortTail(t, from) {
+    const order = [];
+    for (let k = from; k < t.col.length; k++) order.push(k);
+    order.sort((a, b) => t.col[a] - t.col[b] || a - b);
+    for (const key of Object.keys(t)) { const v = order.map((k) => t[key][k]); for (let j = 0; j < v.length; j++) t[key][from + j] = v[j]; }
+  }
+
+  // The inverse, for tests and examples. lines[l] = [[col], [col, src, ol, oc], [col, src, ol, oc, name], ...]
+  function encodeMappings(lines) {
+    let src = 0, ol = 0, oc = 0, nm = 0;
+    return lines.map((segs) => {
+      let col = 0;
+      return segs.map((g) => {
+        let out = vlqEncode(g[0] - col); col = g[0];
+        if (g.length > 1) { out += vlqEncode(g[1] - src) + vlqEncode(g[2] - ol) + vlqEncode(g[3] - oc); src = g[1]; ol = g[2]; oc = g[3]; }
+        if (g.length > 4) { out += vlqEncode(g[4] - nm); nm = g[4]; }
+        return out;
+      }).join(",");
+    }).join(";");
+  }
+
+  // -------------------------------------------------------- the JSON around it
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+
+  function strings(o, key, nullable, problems) {
+    if (!has(o, key)) return [];
+    if (!Array.isArray(o[key])) { problems.push({ code: "NOT_A_LIST", text: "\"" + key + "\" is not a list, so it is ignored" }); return []; }
+    return o[key].map((x, i) => {
+      if (typeof x === "string" || (nullable && x === null)) return x;
+      problems.push({ code: "NOT_A_STRING", text: "\"" + key + "\"[" + i + "] is not a string" });
+      return nullable ? null : "";
+    });
+  }
+  function text(o, key, problems) {
+    if (!has(o, key)) return null;
+    if (typeof o[key] === "string") return o[key];
+    if (o[key] !== null) problems.push({ code: "NOT_A_STRING", text: "\"" + key + "\" is not a string, so it is ignored" });
+    return null;
+  }
+
+  // sourceRoot is glued on with a slash. It is not a base URL. One deliberate
+  // difference: the draft, read literally, turns an empty sourceRoot into a
+  // leading slash. Compilers write empty ones all the time, so empty means none.
+  function resolveSource(root, source, baseURL) {
+    if (source === null) return null;
+    const joined = (!root ? "" : root.endsWith("/") ? root : root + "/") + source;
+    if (!baseURL) return joined;
+    try { return new URL(joined, baseURL).href; } catch (e) { return null; }
+  }
+
+  function* readOne(json, baseURL, map, dLine, dCol) {
+    const P = [], sec = map.secs.length;
+    if (json.version !== 3) P.push({ code: "VERSION", text: "\"version\" is " + JSON.stringify(json.version) + ", not 3" });
+    if (typeof json.mappings !== "string") fail("NO_MAPPINGS", has(json, "sections") ? "an index map inside an index map is not allowed" : "\"mappings\" is missing or is not a string");
+    if (!Array.isArray(json.sources)) fail("NO_SOURCES", "\"sources\" is missing or is not a list");
+    const root = text(json, "sourceRoot", P), list = strings(json, "sources", true, P), content = strings(json, "sourcesContent", true, P), names = strings(json, "names", false, P);
+    const ignKey = has(json, "ignoreList") ? "ignoreList" : "x_google_ignoreList", ign = new Set();
+    if (has(json, ignKey)) {
+      if (!Array.isArray(json[ignKey])) P.push({ code: "NOT_A_LIST", text: "\"" + ignKey + "\" is not a list, so it is ignored" });
+      else for (const i of json[ignKey]) {
+        if (Number.isInteger(i) && i >= 0) { ign.add(i); if (i >= list.length) P.push({ code: "IGNORE_RANGE", text: "\"" + ignKey + "\" names source " + i + ", which does not exist" }); }
+        else P.push({ code: "NOT_AN_INDEX", text: "\"" + ignKey + "\" holds " + JSON.stringify(i) + ", which is not an index" });
+      }
+    }
+    const base = { srcBase: map.sources.length, nameBase: map.names.length, dLine, dCol, mappings: json.mappings };
+    map.secs.push(base);
+    list.forEach((s, i) => map.sources.push({ url: resolveSource(root, s, baseURL), raw: s, content: i < content.length ? content[i] : null, ignored: ign.has(i) }));
+    for (const n of names) map.names.push(n);
+    let r;
+    try { r = yield* decodeSteps(json.mappings, list.length, names.length, map.t, sec, dLine, dCol, P); }
+    catch (e) { const m = json.mappings, at = e.at; e.near = [m.slice(Math.max(0, at - 14), at), m.slice(at, at + 1), m.slice(at + 1, at + 15)]; throw e; }
+    map.lines = Math.max(map.lines, dLine + r.lines);
+    for (const p of P) map.problems.push(p);
+  }
+
+  // text -> { ok, map } or { ok: false, error: { code, text, at, line, seg } }
+  const parseMap = (input, baseURL = "") => finish(parseSteps(input, baseURL));
+  function* parseSteps(input, baseURL = "") {
+    let s = input.replace(/^\uFEFF/, "").trim();
+    try {
+      if (!s) fail("EMPTY", "there is no map here yet");
+      const data = /^data:[^,]*,/.exec(s);
+      if (data) s = readDataUrl(s, data[0]);
+      if (s.startsWith(")]}'")) s = s.slice((s.search(/[\r\n]/) + 1) || s.length);     // the anti-hijacking first line
+      let json;
+      try { json = JSON.parse(s); }
+      catch (e) { fail("NOT_JSON", /^[A-Za-z0-9+/,;]+$/.test(s) && /[;,]/.test(s) ? "this looks like a bare mappings string; paste the whole .map file, from { to }" : "not valid JSON (" + e.message + ")"); }
+      if (!isObj(json)) fail("NOT_A_MAP", "the JSON is not an object");
+      const map = { index: false, file: null, debugId: null, sources: [], names: [], secs: [], t: emptyTable(), lines: 0, problems: [], start: [] };
+      map.file = text(json, "file", map.problems);
+      map.debugId = typeof json.debugId === "string" ? json.debugId.toLowerCase() : null;
+      if (has(json, "sections")) yield* readIndex(json, baseURL, map); else yield* readOne(json, baseURL, map, 0, 0);
+      let k = 0;                                                  // start[l] .. start[l + 1] are the segments of line l
+      for (let l = 0; l <= map.lines; l++) { while (k < map.t.line.length && map.t.line[k] < l) k += 1; map.start.push(k); }
+      return { ok: true, map };
+    } catch (e) {
+      if (!e.code) throw e;
+      return { ok: false, error: { code: e.code, text: e.message, at: e.at, line: e.line, seg: e.seg, section: e.section, near: e.near } };
+    }
+  }
+
+  // Sections: each one is a whole map, moved to where its file was pasted. The
+  // column offset applies to the first line only.
+  function* readIndex(json, baseURL, map) {
+    map.index = true;
+    if (!Array.isArray(json.sections)) fail("NO_SECTIONS", "\"sections\" is not a list");
+    if (json.version !== 3) map.problems.push({ code: "VERSION", text: "\"version\" is " + JSON.stringify(json.version) + ", not 3" });
+    let line = 0, col = 0;                                        // where the previous section got to
+    for (let i = 0; i < json.sections.length; i++) {
+      const x = json.sections[i];
+      try {
+        if (!isObj(x) || !isObj(x.offset)) fail("NO_OFFSET", "no usable \"offset\"");
+        const l = x.offset.line, c = x.offset.column;
+        if (!Number.isInteger(l) || !Number.isInteger(c) || l < 0 || c < 0) fail("NO_OFFSET", "the offset is not a line and a column");
+        if (l < line || (l === line && c < col)) fail("SECTION_ORDER", "it starts at line " + l + ", column " + c + ", before the end of the section above it");
+        if (!isObj(x.map)) fail("NO_MAP", has(x, "url") ? "it has a \"url\" instead of a \"map\", which the standard does not allow" : "no \"map\"");
+        yield* readOne(x.map, baseURL, map, l, c);
+        const k = map.t.col.length - 1;
+        line = l; col = c;
+        if (k >= 0 && (map.t.line[k] > l || (map.t.line[k] === l && map.t.col[k] > c))) { line = map.t.line[k]; col = map.t.col[k]; }
+      } catch (e) { if (e.code && e.section === undefined) { e.section = i; e.message = "section " + (i + 1) + ": " + e.message; } throw e; }
+    }
+  }
+
+  function readDataUrl(s, head) {
+    const body = s.slice(head.length);
+    try {
+      if (!/;base64,$/i.test(head)) return decodeURIComponent(body);
+      const bin = atob(body.replace(/\s+/g, ""));
+      return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    } catch (e) { fail("DATA_URL", "the data: URL cannot be decoded"); }
+  }
+
+  // --------------------------------------------------------------- look up
+  // The last segment that starts at or before the position. sameLine = true
+  // stops at the start of the line. The standard's GetOriginalPositions does
+  // not: with nothing to the left it falls back to an earlier line.
+  function find(map, line, col, sameLine = true) {
+    const t = map.t;
+    if (line < 0 || col < 0) return -1;
+    const beyond = line >= map.lines;
+    let lo = sameLine ? (beyond ? 0 : map.start[line]) : 0;
+    let hi = beyond ? (sameLine ? 0 : t.col.length) : map.start[line + 1];
+    const floor = lo;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (t.line[mid] < line || (t.line[mid] === line && t.col[mid] <= col)) lo = mid + 1; else hi = mid;
+    }
+    return lo - 1 >= floor ? lo - 1 : -1;
+  }
+
+  function segment(map, k) {
+    if (k < 0) return null;
+    const t = map.t, s = map.secs[t.sec[k]], n = t.n[k], bad = t.bad[k];
+    return {
+      k, line: t.line[k], col: t.col[k], fields: n,
+      kind: n === 1 ? "no-source" : bad & 1 ? "damaged" : "mapped",
+      source: n > 1 && !(bad & 1) ? s.srcBase + t.src[k] : -1,
+      oline: n > 1 && !(bad & 1) ? t.ol[k] : -1, ocol: n > 1 && !(bad & 1) ? t.oc[k] : -1,
+      name: n === 5 && !(bad & 2) ? map.names[s.nameBase + t.nm[k]] : null
+    };
+  }
+
+  // What a position means. `also` holds other segments that start at the same
+  // column: legal, and the standard returns every one of them.
+  function original(map, line, col, sameLine = true) {
+    const k = find(map, line, col, sameLine);
+    if (k < 0) return { kind: "nothing-left", k: -1 };
+    const out = segment(map, k), t = map.t;
+    out.also = [];
+    for (let j = k - 1; j >= 0 && t.line[j] === t.line[k] && t.col[j] === t.col[k]; j--) out.also.unshift(segment(map, j));
+    return out;
+  }
+
+  const endCol = (map, k) => {                                   // where the next segment on the line takes over
+    const t = map.t, stop = map.start[t.line[k] + 1];
+    let j = k + 1;
+    while (j < stop && t.col[j] === t.col[k]) j += 1;
+    return j < stop ? t.col[j] : Infinity;
+  };
+
+  // The way back: every generated range that came from this original position.
+  function generated(map, source, oline, ocol) {
+    const t = map.t, s = source;
+    let best = -1;
+    const hit = (k) => t.n[k] > 1 && !(t.bad[k] & 1) && t.ol[k] === oline && map.secs[t.sec[k]].srcBase + t.src[k] === s;
+    for (let k = 0; k < t.col.length; k++) if (t.oc[k] <= ocol && t.oc[k] > best && hit(k)) best = t.oc[k];
+    const ranges = [];
+    if (best >= 0) for (let k = 0; k < t.col.length; k++) if (t.oc[k] === best && hit(k)) ranges.push({ k, line: t.line[k], from: t.col[k], to: endCol(map, k) });
+    return { ocol: best, ranges };
+  }
+
+  // One segment as characters, deltas and running totals.
+  function explain(map, k) {
+    const t = map.t, s = map.secs[t.sec[k]], r = readSegment(s.mappings, t.at[k]);
+    const total = [t.col[k] - (t.line[k] === s.dLine ? s.dCol : 0), t.src[k], t.ol[k], t.oc[k], t.nm[k]];
+    let p = t.at[k];
+    return { raw: s.mappings.slice(t.at[k], r.next), at: t.at[k], fields: r.deltas.map((delta, i) => {
+      const next = vlqDecode(s.mappings, p).next, chars = s.mappings.slice(p, next); p = next;
+      return { name: FIELD[i], chars, bits: [...chars].map((c) => DIGIT.get(c).toString(2).padStart(6, "0")), delta, before: total[i] - delta, total: total[i] };
+    }) };
+  }
+
+  // ---------------------------------------------------------- source text
+  const splitLines = (s) => s.split(/\r\n|[\n\r\u2028\u2029]/);
+  const WORD = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/uy;
+  const wordAt = (line, col) => { if (line === undefined || col < 0) return ""; WORD.lastIndex = col; const m = WORD.exec(line); return m && m.index === col ? m[0] : ""; };
+  const KEYWORDS = new Set("await break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new of return static super switch this throw try typeof var void while with yield async null true false".split(" "));
+
+  // The map URL a generated file asks for: ECMA-426's "without parsing" way.
+  function mapUrl(code) {
+    const lines = splitLines(code);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].trim()) continue;
+      const m = /^\s*\/\/(.*)$/.exec(lines[i]);
+      if (!m || /["'`]|\*\//.test(m[1])) return null;
+      const u = /^[@#]\s*sourceMappingURL=(\S*?)\s*$/.exec(m[1]);
+      if (u) return u[1];
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------- stack traces
+  // V8:              "    at fn (https://host/app.js:1:75)"
+  // Firefox, Safari: "fn@https://host/app.js:1:75"
+  // Returns every line, in order. Lines with no position stay text.
+  const POS = /^(.*?):(\d+):(\d+)$/;
+  function parseStack(input) {
+    return splitLines(input).map((raw) => {
+      const v8 = /^(\s*)at (.*)$/.exec(raw);
+      if (v8) {
+        let body = v8[2], close = "";
+        // eval frames nest: "eval at f (app.js:1:2), <anonymous>:1:8" - the real file is the inner one
+        const ev = /\(eval at .*?\(((?:[^()]|\([^()]*\))*?:\d+:\d+)\)/.exec(body);
+        const open = body.endsWith(")") ? openParen(body) : -1;
+        let fn = "", where = body;
+        if (open >= 0) { fn = body.slice(0, open).trim(); where = body.slice(open + 1, -1); close = ")"; }
+        else if (body.startsWith("async ")) { fn = "async"; where = body.slice(6); }
+        if (ev) where = ev[1];
+        const p = POS.exec(where);
+        if (!p) return { raw, kind: "opaque", engine: "V8", fn, note: /[^:\d]:\d+$/.test(where) ? "no column, so there is nothing to look up" : "" };
+        return { raw, kind: "frame", engine: "V8", fn, url: p[1], line: +p[2], col: +p[3], close, viaEval: !!ev };
+      }
+      const at = /^(\s*)(.*?)@(.*)$/.exec(raw), bare = !at && /^\s*(\S+:\/\/\S+)$/.exec(raw);
+      if (at || bare) {
+        let where = at ? at[3] : bare[1];
+        const ev = /^(.*) line (\d+) > (?:eval|Function)(?::\d+:\d+)?$/.exec(where);    // Firefox gives a line, but no column
+        if (ev) return { raw, kind: "opaque", engine: "Firefox or Safari", fn: at ? at[2] : "", note: "code from eval: the outer file has a line but no column" };
+        const p = POS.exec(where);
+        if (p) return { raw, kind: "frame", engine: "Firefox or Safari", fn: at ? at[2] : "", url: p[1], line: +p[2], col: +p[3] };
+        if (at && /^(\[native code\]|)$/.test(where)) return { raw, kind: "opaque", engine: "Firefox or Safari", fn: at[2] };
+      }
+      if (/^\s*(at .*|.*@.*)[^:\d]:\d+\)?$/.test(raw)) return { raw, kind: "opaque", note: "no column, so there is nothing to look up" };
+      return { raw, kind: "text" };
+    });
+  }
+  function openParen(s) { let d = 0; for (let i = s.length - 1; i >= 0; i--) { if (s[i] === ")") d++; else if (s[i] === "(" && --d === 0) return i; } return -1; }
+  const baseName = (u) => u.replace(/[?#].*$/, "").split(/[\\/]/).pop();
+
+  // A stack can cross several scripts and one map describes one of them.
+  function scriptsIn(frames, map) {
+    const n = new Map();
+    for (const f of frames) if (f.kind === "frame") n.set(f.url, (n.get(f.url) || 0) + 1);
+    const urls = [...n.keys()];
+    const named = map && map.file ? urls.find((u) => baseName(u) === baseName(map.file)) : undefined;
+    const top = frames.find((f) => f.kind === "frame");
+    return { urls, pick: named || (top ? top.url : null), sure: !!named || urls.length < 2 };
+  }
+
+  // The function a frame is IN has no entry of its own. The frame below it
+  // is the call, so the word at that position is the function's name.
+  function calleeAt(map, o) {
+    if (!o || o.kind !== "mapped") return null;
+    const content = map.sources[o.source].content;
+    let w = o.name;
+    if (!w && content !== null) {
+      const line = splitLines(content)[o.oline];
+      w = wordAt(line, o.ocol);
+      if (w === "new") w = wordAt(line, o.ocol + 4);
+    }
+    return w && !KEYWORDS.has(w) ? w : null;
+  }
+
+  function rewriteStack(map, input, url) {
+    const frames = parseStack(input), scripts = scriptsIn(frames, map), use = url || scripts.pick;
+    for (const f of frames) {
+      if (f.kind !== "frame") continue;
+      if (f.url !== use) { f.result = "other-file"; continue; }
+      f.o = f.line > 0 && f.col > 0 ? original(map, f.line - 1, f.col - 1) : { kind: "nothing-left", k: -1 };
+      f.result = f.o.kind;
+      if (f.o.k < 0) f.std = original(map, f.line - 1, f.col - 1, false);
+    }
+    frames.forEach((f, i) => {
+      if (f.kind !== "frame") { f.text = f.raw; return; }
+      const below = frames[i + 1];
+      f.callee = f.result === "mapped" && f.fn && below && below.result === "mapped" && !/^async\b/.test(below.fn) ? calleeAt(map, below.o) : null;
+      const fn = f.callee ? (/^(async )?(new )?/.exec(f.fn)[0]) + f.callee : f.fn;
+      if (f.result !== "mapped") { f.text = f.raw + ({ "other-file": "   [another file]", "no-source": "   [no source]", "damaged": "   [damaged segment]", "nothing-left": "   [not in this map]" })[f.result]; return; }
+      const s = map.sources[f.o.source];
+      f.where = (s.url === null ? "(unnamed source)" : s.url) + ":" + (f.o.oline + 1) + ":" + (f.o.ocol + 1);
+      f.text = f.engine === "V8" ? "    at " + (fn ? fn + " (" + f.where + ")" : f.where) : fn + "@" + f.where;
+    });
+    return { frames, scripts, url: use, text: frames.map((f) => f.text).join("\n") };
+  }
+
+  // ------------------------------------------------ is this the right map?
+  // A segment starts where a token starts (ECMA-426, 9.2.4), so in the right
+  // file almost none start in the middle of a word. The exception is inside
+  // strings, so a few are allowed: 6 in any 40 neighbours is too many.
+  const NEAR = 40, TOO_MANY = 6;
+  const isWord = (c) => (c > 47 && c < 58) || (c > 64 && c < 91) || (c > 96 && c < 123) || c === 95 || c === 36;
+
+  const fit = (map, code) => finish(fitSteps(map, code));
+  function* fitSteps(map, code) {
+    const gen = splitLines(code), t = map.t, N = t.col.length, odd = new Uint8Array(N);
+    const r = { segments: N, midWord: 0, pastEnd: 0, worst: 0, start: null, debugId: null, reasons: [] };
+    let now = 0, bad = -1;
+    for (let k = 0; k < N; k++) {
+      const line = gen[t.line[k]], c = t.col[k];
+      if (line === undefined || c > line.length) { odd[k] = 1; r.pastEnd += 1; }
+      else if (c > 0 && isWord(line.charCodeAt(c - 1)) && isWord(line.charCodeAt(c))) { odd[k] = 1; r.midWord += 1; }
+      if (k % 65536 === 65535) yield k;
+      now += odd[k] - (k >= NEAR ? odd[k - NEAR] : 0);
+      if (now > r.worst) r.worst = now;
+      if (bad < 0 && (now >= TOO_MANY || (odd[k] && c > (line || "").length))) for (bad = Math.max(0, k - NEAR + 1); !odd[bad]; bad++);
+    }
+    const id = /^\s*\/\/# debugId=([0-9a-f-]{36})\s*$/im.exec(gen.slice(-6).join("\n"));
+    if (id && map.debugId) r.debugId = id[1].toLowerCase() === map.debugId;
+    if (r.debugId === false) r.reasons.push("the debug IDs differ");
+    if (r.pastEnd) r.reasons.push(plural(r.pastEnd, "segment") + " point past the end of a line or of the file");
+    if (r.worst >= TOO_MANY) r.reasons.push(plural(r.midWord, "segment") + " of " + N + " start in the middle of a word");
+    if (bad >= 0) r.start = { line: t.line[bad], col: t.col[bad] };
+    r.verdict = r.reasons.length ? "mismatch" : r.debugId || (N >= NEAR && r.worst <= 3) ? "clean" : "unknown";
+    return r;
+  }
+
+  // Evidence for a person, not for the verdict: ".price" in the output should
+  // lead to a line that says "price". Compilers add property names of their
+  // own, so a correct map can score badly here.
+  function propertyWords(map, code, limit = 4000) {
+    const src = map.sources.map((s) => s.content === null ? null : splitLines(s.content)), out = [];
+    splitLines(code).forEach((text, line) => {
+      if (out.length >= limit) return;
+      for (const m of text.matchAll(/[\w$\])]\.([A-Za-z_$][\w$]{2,})/g)) {
+        const col = m.index + 2, o = original(map, line, col);
+        if (o.kind !== "mapped" || !src[o.source]) continue;
+        const there = src[o.source][o.oline] || "";
+        out.push({ line, col, word: m[1], source: o.source, oline: o.oline, there, ok: there.includes(m[1]) });
+        if (out.length >= limit) return;
+      }
+    });
+    return out;
+  }
+
+  // Without the generated file there is still the error message. V8 names the
+  // property it was reading, and the top frame should point at that word.
+  function messageCheck(map, frames) {
+    const top = frames.find((f) => f.kind === "frame"), said = frames.map((f) => f.kind === "text" ? /\((?:reading|setting) '([^']+)'\)/.exec(f.raw) : null).find(Boolean);
+    if (!top || !said || top.engine !== "V8" || top.result !== "mapped") return null;
+    const content = map.sources[top.o.source].content;
+    if (content === null) return null;
+    const line = splitLines(content)[top.o.oline] || "", found = wordAt(line, top.o.ocol);
+    return { word: said[1], found, ok: found === said[1] };
+  }
+
+  // ------------------------------------------------------------ seeded bits
+  function prng(seed) {                                          // mulberry32
+    let a = seed | 0;
+    return () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / TWO32; };
+  }
+
+  return { B64, FIELD, LIMIT: { NEAR, TOO_MANY },
+    vlqDecode, vlqEncode, readSegment, decodeSteps, decodeMappings, encodeMappings, resolveSource, parseSteps, parseMap, readIndex, find, segment, original, generated, endCol, explain,
+    splitLines, wordAt, mapUrl, parseStack, scriptsIn, calleeAt, rewriteStack, fitSteps, fit, propertyWords, messageCheck, baseName, prng };
+})();
+// ===== ENGINE:END =====
+</script>
+
+<script>
+// ===== DATA:BEGIN =====
+// Real files, not edited: esbuild 0.25.12, --bundle --minify, --line-limit=90
+// for the first two. The traces were captured in Chromium and WebKit.
+const FILES = {
+  newCode: "(()=>{function a(t,o){return o>=10?t*.05:0}function u(t,o){let n=o[t.sku].price*t.quantity;return n-\na(n,t.quantity)}function c(t,o){let r=0;for(let n of t)r+=u(n,o);return r}function e(t){return\"Rs \"+t.toFixed(2).replace(/\\B(?=(\\d{3})+\\.)/g,\",\")}var i={tea:{price:120},rice:{price:540},soap:{price:45}};function s(t){let o=c(t,i);console.\nlog(\"Total: \"+e(o))}s([{sku:\"tea\",quantity:2},{sku:\"salt\",quantity:3}]);})();\n//# sourceMappingURL=app.min.js.map\n",
+  newMap: "{\n  \"version\": 3,\n  \"sources\": [\"src/cart.js\", \"src/money.js\", \"src/main.js\"],\n  \"sourcesContent\": [\"const BULK_QUANTITY = 10;\\nconst BULK_RATE = 0.05;\\n\\nfunction bulkDiscount(gross, quantity) {\\n  return quantity >= BULK_QUANTITY ? gross * BULK_RATE : 0;\\n}\\n\\nexport function lineTotal(line, catalogue) {\\n  const product = catalogue[line.sku];\\n  const gross = product.price * line.quantity;\\n  return gross - bulkDiscount(gross, line.quantity);\\n}\\n\\nexport function cartTotal(lines, catalogue) {\\n  let total = 0;\\n  for (const line of lines) {\\n    total += lineTotal(line, catalogue);\\n  }\\n  return total;\\n}\\n\", \"export function formatMoney(rupees) {\\n  const fixed = rupees.toFixed(2);\\n  return \\\"Rs \\\" + fixed.replace(/\\\\B(?=(\\\\d{3})+\\\\.)/g, \\\",\\\");\\n}\\n\", \"import { cartTotal } from \\\"./cart.js\\\";\\nimport { formatMoney } from \\\"./money.js\\\";\\n\\nconst catalogue = {\\n  tea: { price: 120 },\\n  rice: { price: 540 },\\n  soap: { price: 45 },\\n};\\n\\nexport function showTotal(lines) {\\n  const total = cartTotal(lines, catalogue);\\n  console.log(\\\"Total: \\\" + formatMoney(total));\\n}\\n\\n// \\\"salt\\\" is not in the catalogue, so this order crashes.\\nshowTotal([\\n  { sku: \\\"tea\\\", quantity: 2 },\\n  { sku: \\\"salt\\\", quantity: 3 },\\n]);\\n\"],\n  \"mappings\": \"MAGA,SAASA,EAAaC,EAAOC,EAAU,CACrC,OAAOA,GAAY,GAAgBD,EAAQ,IAAY,CACzD,CAEO,SAASE,EAAUC,EAAMC,EAAW,CAEzC,IAAMJ,EADUI,EAAUD,EAAK,GAAG,EACZ,MAAQA,EAAK,SACnC,OAAOH;AAAQD,EAAaC,EAAOG,EAAK,QAAQ,CAClD,CAEO,SAASE,EAAUC,EAAOF,EAAW,CAC1C,IAAIG,EAAQ,EACZ,QAAWJ,KAAQG,EACjBC,GAASL,EAAUC,EAAMC,CAAS,EAEpC,OAAOG,CACT,CCnBO,SAASC,EAAYC,EAAQ,CAElC,MAAO,MADOA,EAAO,QAAQ,CAAC,EACT,QAAQ,oBAAqB,GAAG,CACvD,CCAA,IAAMC,EAAY,CAChB,IAAK,CAAE,MAAO,GAAI,EAClB,KAAM,CAAE,MAAO,GAAI,EACnB,KAAM,CAAE,MAAO,EAAG,CACpB,EAEO,SAASC,EAAUC,EAAO,CAC/B,IAAMC,EAAQC,EAAUF,EAAOF,CAAS,EACxC;AAAQ,IAAI,UAAYK,EAAYF,CAAK,CAAC,CAC5C,CAGAF,EAAU,CACR,CAAE,IAAK,MAAO,SAAU,CAAE,EAC1B,CAAE,IAAK,OAAQ,SAAU,CAAE,CAC7B,CAAC\",\n  \"names\": [\"bulkDiscount\", \"gross\", \"quantity\", \"lineTotal\", \"line\", \"catalogue\", \"cartTotal\", \"lines\", \"total\", \"formatMoney\", \"rupees\", \"catalogue\", \"showTotal\", \"lines\", \"total\", \"cartTotal\", \"formatMoney\"]\n}\n",
+  oldCode: "(()=>{function c(t,o){return o[t.sku].price*t.quantity}function e(t,o){let r=0;for(let a of t)r+=\nc(a,o);return r}function n(t){return\"Rs \"+t.toFixed(2).replace(/\\B(?=(\\d{3})+\\.)/g,\",\")}var i={tea:{price:120},rice:{price:540},soap:{price:45}};function u(t){let o=e(t,i);console.\nlog(\"Total: \"+n(o))}u([{sku:\"tea\",quantity:2},{sku:\"salt\",quantity:3}]);})();\n//# sourceMappingURL=app.min.js.map\n",
+  oldMap: "{\n  \"version\": 3,\n  \"sources\": [\"src/cart.js\", \"src/money.js\", \"src/main.js\"],\n  \"sourcesContent\": [\"export function lineTotal(line, catalogue) {\\n  const product = catalogue[line.sku];\\n  return product.price * line.quantity;\\n}\\n\\nexport function cartTotal(lines, catalogue) {\\n  let total = 0;\\n  for (const line of lines) {\\n    total += lineTotal(line, catalogue);\\n  }\\n  return total;\\n}\\n\", \"export function formatMoney(rupees) {\\n  const fixed = rupees.toFixed(2);\\n  return \\\"Rs \\\" + fixed.replace(/\\\\B(?=(\\\\d{3})+\\\\.)/g, \\\",\\\");\\n}\\n\", \"import { cartTotal } from \\\"./cart.js\\\";\\nimport { formatMoney } from \\\"./money.js\\\";\\n\\nconst catalogue = {\\n  tea: { price: 120 },\\n  rice: { price: 540 },\\n  soap: { price: 45 },\\n};\\n\\nexport function showTotal(lines) {\\n  const total = cartTotal(lines, catalogue);\\n  console.log(\\\"Total: \\\" + formatMoney(total));\\n}\\n\\n// \\\"salt\\\" is not in the catalogue, so this order crashes.\\nshowTotal([\\n  { sku: \\\"tea\\\", quantity: 2 },\\n  { sku: \\\"salt\\\", quantity: 3 },\\n]);\\n\"],\n  \"mappings\": \"MAAO,SAASA,EAAUC,EAAMC,EAAW,CAEzC,OADgBA,EAAUD,EAAK,GAAG,EACnB,MAAQA,EAAK,QAC9B,CAEO,SAASE,EAAUC,EAAOF,EAAW,CAC1C,IAAIG,EAAQ,EACZ,QAAWJ,KAAQG,EACjBC;AAASL,EAAUC,EAAMC,CAAS,EAEpC,OAAOG,CACT,CCXO,SAASC,EAAYC,EAAQ,CAElC,MAAO,MADOA,EAAO,QAAQ,CAAC,EACT,QAAQ,oBAAqB,GAAG,CACvD,CCAA,IAAMC,EAAY,CAChB,IAAK,CAAE,MAAO,GAAI,EAClB,KAAM,CAAE,MAAO,GAAI,EACnB,KAAM,CAAE,MAAO,EAAG,CACpB,EAEO,SAASC,EAAUC,EAAO,CAC/B,IAAMC,EAAQC,EAAUF,EAAOF,CAAS,EACxC;AAAQ,IAAI,UAAYK,EAAYF,CAAK,CAAC,CAC5C,CAGAF,EAAU,CACR,CAAE,IAAK,MAAO,SAAU,CAAE,EAC1B,CAAE,IAAK,OAAQ,SAAU,CAAE,CAC7B,CAAC\",\n  \"names\": [\"lineTotal\", \"line\", \"catalogue\", \"cartTotal\", \"lines\", \"total\", \"formatMoney\", \"rupees\", \"catalogue\", \"showTotal\", \"lines\", \"total\", \"cartTotal\", \"formatMoney\"]\n}\n",
+  eachCode: "(()=>{globalThis.each=function(h,n){for(let e=0;e<h.length;e++)n(h[e],e)};})();\n",
+  eachMap: "{\n  \"version\": 3,\n  \"sources\": [\"vendor/each.js\"],\n  \"sourcesContent\": [\"// A one-function \\\"library\\\", so that there is something to ignore.\\nglobalThis.each = function each(list, visit) {\\n  for (let index = 0; index < list.length; index++) {\\n    visit(list[index], index);\\n  }\\n};\\n\"],\n  \"mappings\": \"MACA,WAAW,KAAO,SAAcA,EAAMC,EAAO,CAC3C,QAASC,EAAQ,EAAGA,EAAQF,EAAK,OAAQE,IACvCD,EAAMD,EAAKE,CAAK,EAAGA,CAAK,CAE5B\",\n  \"names\": [\"list\", \"visit\", \"index\"]\n}\n",
+  stockCode: "(()=>{function e(n){return n.name.toUpperCase()+\": \"+n.count}function o(n){each(n,t=>{console.log(e(t))})}o([{name:\"tea\",count:12},{title:\"rice\",count:4}]);})();\n",
+  stockMap: "{\n  \"version\": 3,\n  \"sources\": [\"src/stock.js\"],\n  \"sourcesContent\": [\"function label(item) {\\n  return item.name.toUpperCase() + \\\": \\\" + item.count;\\n}\\n\\nexport function printStock(items) {\\n  each(items, (item) => {\\n    console.log(label(item));\\n  });\\n}\\n\\n// The second item has a title where it should have a name.\\nprintStock([\\n  { name: \\\"tea\\\", count: 12 },\\n  { title: \\\"rice\\\", count: 4 },\\n]);\\n\"],\n  \"mappings\": \"MAAA,SAASA,EAAMC,EAAM,CACnB,OAAOA,EAAK,KAAK,YAAY,EAAI,KAAOA,EAAK,KAC/C,CAEO,SAASC,EAAWC,EAAO,CAChC,KAAKA,EAAQF,GAAS,CACpB,QAAQ,IAAID,EAAMC,CAAI,CAAC,CACzB,CAAC,CACH,CAGAC,EAAW,CACT,CAAE,KAAM,MAAO,MAAO,EAAG,EACzB,CAAE,MAAO,OAAQ,MAAO,CAAE,CAC5B,CAAC\",\n  \"names\": [\"label\", \"item\", \"printStock\", \"items\"]\n}\n"
+};
+const STACKS = {
+  chromium: "TypeError: Cannot read properties of undefined (reading 'price')\n    at u (https://shop.example/assets/app.min.js:1:75)\n    at c (https://shop.example/assets/app.min.js:2:59)\n    at s (https://shop.example/assets/app.min.js:2:224)\n    at https://shop.example/assets/app.min.js:3:21\n    at https://shop.example/assets/app.min.js:3:75",
+  webkit: "u@https://shop.example/assets/app.min.js:1:74\nc@https://shop.example/assets/app.min.js:2:60\ns@https://shop.example/assets/app.min.js:2:225\n@https://shop.example/assets/app.min.js:3:22\nglobal code@https://shop.example/assets/app.min.js:3:75",
+  site: "TypeError: Cannot read properties of undefined (reading 'toUpperCase')\n    at e (https://shop.example/assets/site.js:1:114)\n    at https://shop.example/assets/site.js:1:178\n    at globalThis.each (https://shop.example/assets/site.js:1:64)\n    at o (https://shop.example/assets/site.js:1:155)\n    at https://shop.example/assets/site.js:1:186\n    at https://shop.example/assets/site.js:1:238"
+};
+// ===== DATA:END =====
+</script>
+
+<script>
+const el = (id) => document.getElementById(id), E = ENGINE;
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const comma = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const many = (n, one, more = one + "s") => comma(n) + " " + (n === 1 ? one : more);
+const code = (s) => "<code>" + esc(s) + "</code>";
+const cut = (s, n) => s.length > n ? s.slice(0, n) + "…" : s;
+const pause = () => new Promise((r) => setTimeout(r));
+const pos = (line, col) => (line + 1) + ":" + (col + 1);              // 0-based inside, 1-based on screen
+
+function table(id, head, rows) {
+  const cls = (h) => h.l !== undefined ? ' class="l"' : "";
+  el(id).innerHTML = "<tr>" + head.map((h) => "<th" + cls(h) + ">" + (h.l !== undefined ? h.l : h) + "</th>").join("") + "</tr>" +
+    rows.map((r) => "<tr" + (r.cls ? ' class="' + r.cls + '"' : "") + ">" + (r.cells || r).map((c, i) => "<td" + cls(head[i]) + ">" + c + "</td>").join("") + "</tr>").join("");
+}
+
+// ------------------------------------------------------------------ examples
+const NEW = E.parseMap(FILES.newMap).map, OLD = E.parseMap(FILES.oldMap).map;
+const EACH_CODE = FILES.eachCode.replace(/\n$/, ""), SITE_CODE = EACH_CODE + FILES.stockCode;
+const SITE_MAP = JSON.stringify({ version: 3, file: "site.js", sections: [
+  { offset: { line: 0, column: 0 }, map: Object.assign(JSON.parse(FILES.eachMap), { ignoreList: [0] }) },
+  { offset: { line: 0, column: EACH_CODE.length }, map: JSON.parse(FILES.stockMap) }] }, null, 1);
+function toLines(map) {
+  const out = Array.from({ length: map.lines }, () => []), t = map.t;
+  for (let k = 0; k < t.col.length; k++) out[t.line[k]].push([t.col[k], t.src[k], t.ol[k], t.oc[k], t.nm[k]].slice(0, t.n[k]));
+  return out;
+}
+const NEW_LINES = E.splitLines(FILES.newCode);
+const WRAP = { line: 2, col: NEW_LINES[2].indexOf("})();") };           // where the bundler's own closing code starts
+const PATCHED = (() => {
+  const l = toLines(NEW);
+  l[WRAP.line].push([WRAP.col]);
+  return JSON.stringify(Object.assign(JSON.parse(FILES.newMap), { mappings: E.encodeMappings(l) }), null, 1);
+})();
+const SPEC_MAP = JSON.stringify({ version: 3, file: "out.js", sourceRoot: "", sources: ["foo.js", "bar.js"], sourcesContent: [null, null],
+  names: ["src", "maps", "are", "fun"], mappings: "A,AAAB;;ABCDE", ignoreList: [0] }, null, 1);
+
+const PRESETS = [
+  ["Example: a crash in Chromium", { map: FILES.newMap, code: FILES.newCode, stack: STACKS.chromium }],
+  ["The same trace, with the old build's map", { map: FILES.oldMap, code: FILES.newCode, stack: STACKS.chromium }],
+  ["The same crash in WebKit", { map: FILES.newMap, code: FILES.newCode, stack: STACKS.webkit }],
+  ["The same map with one added \"no source\" segment", { map: PATCHED, code: FILES.newCode, stack: STACKS.chromium }],
+  ["Index map: two bundles joined on one line", { map: SITE_MAP, code: SITE_CODE, stack: STACKS.site }],
+  ["The sample map printed in the standard", { map: SPEC_MAP, code: "", stack: "Error\n    at out.js:1:1\n    at out.js:3:1" }],
+  ["A map with one wrong character", { map: FILES.newMap.replace("MAGA,SAASA", "MAGA,SAA!A"), code: FILES.newCode, stack: STACKS.chromium }]
+];
+
+// ---------------------------------------------------------------- the state
+const S = { run: 0, mapText: "", code: "", gen: [], map: null, error: null, fit: null, words: [], rew: null, line: 0, col: 0, k: -1, o: { kind: "none", k: -1 }, src: -1, oline: -1, ocol: -1, twins: [] };
+
+async function drive(steps, run) {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    await pause();
+    if (run !== S.run) return undefined;                                 // a newer input arrived
+  }
+}
+
+async function refresh(keep) {
+  const run = ++S.run, r = await drive(E.parseSteps(S.mapText, el("base").value.trim()), run);
+  if (r === undefined) return;
+  let fit = null;
+  if (r.ok && S.code.trim()) { fit = await drive(E.fitSteps(r.map, S.code), run); if (fit === undefined) return; }
+  S.map = r.ok ? r.map : null; S.error = r.ok ? null : r.error; S.fit = fit; S.gen = E.splitLines(S.code);
+  S.words = fit ? E.propertyWords(S.map, S.code) : [];
+  if (S.src >= (S.map ? S.map.sources.length : 0)) S.src = -1;
+  el("srcSel").innerHTML = S.map ? S.map.sources.map((s, i) => '<option value="' + i + '">' + esc((s.url === null ? "(no name)" : s.url) + (s.ignored ? " (ignore list)" : "")) + "</option>").join("") : "";
+  el("srcSel").disabled = !S.map;
+  el("genName").textContent = S.map && S.map.file ? "GENERATED: " + S.map.file : "GENERATED";
+  drawTrace(true);
+  drawFit();
+  const top = S.rew && S.rew.frames.find((f) => f.o);
+  if (keep) select(S.line, S.col); else select(top ? top.line - 1 : 0, top ? top.col - 1 : 0);
+}
+
+// -------------------------------------------------------------- stack trace
+const WHY = {
+  "no-source": "no source: the map says a tool added this code",
+  "damaged": "damaged: the segment points outside the map",
+  "nothing-left": "nothing in the map at or before this column"
+};
+const nameOf = (i) => S.map.sources[i].url === null ? "(no name)" : S.map.sources[i].url;
+const cache = new Map();                                                 // splitting a big source once is enough
+function linesOf(text) {
+  if (!cache.has(text)) { if (cache.size > 200) cache.clear(); cache.set(text, E.splitLines(text)); }
+  return cache.get(text);
+}
+
+function errorBox(e) {
+  if (e.code === "EMPTY") return '<div class="err">There is no map here yet. Open or paste a .map file.</div>';
+  const at = e.at === undefined ? "" : " Character " + comma(e.at + 1) + " of <code>mappings</code>" + (e.line === undefined ? "" : ", generated line " + comma(e.line + 1) + ", segment " + comma(e.seg + 1)) + ":" +
+    (e.near ? " <code>" + esc(e.near[0]) + "<mark>" + (esc(e.near[1]) || "end") + "</mark>" + esc(e.near[2]) + "</code>" : "") + " Nothing is guessed, so there is no answer.";
+  return '<div class="err">Cannot read this map: ' + esc(e.text) + "." + at + "</div>";
+}
+
+function frameRow(f, i) {
+  const row = (cls, body, small) => {
+    const inner = body + (small ? '<span class="src">' + small + "</span>" : "");
+    return f.o ? '<button class="fr' + cls + '" data-f="' + i + '">' + inner + "</button>" : '<span class="fr' + cls + '">' + inner + "</span>";
+  };
+  if (f.kind === "text") return row(" txt", esc(f.raw) || "&nbsp;");
+  if (f.kind === "opaque") return row(" dim", esc(f.raw.trim()), esc(f.note || ""));
+  if (f.result === "other-file") return row(" dim", esc(f.raw.trim()), "another file, so this map says nothing about it");
+  if (f.result !== "mapped") {
+    const alt = f.std && f.std.kind === "mapped" ? "; the standard's lookup steps back a line and says " + nameOf(f.std.source) + ":" + pos(f.std.oline, f.std.ocol) : "";
+    return row("", esc(f.raw.trim()), esc(WHY[f.result] + alt));
+  }
+  const s = S.map.sources[f.o.source], line = s.content === null ? null : linesOf(s.content)[f.o.oline];
+  const [before, after] = f.text.trim().split(f.where);
+  return row((s.ignored ? " dim" : "") + (S.fit && S.fit.verdict === "mismatch" ? " bad" : ""), esc(before) + "<b>" + esc(f.where) + "</b>" + esc(after) + (s.ignored ? " (ignore list)" : ""),
+    s.content === null ? "no source text in this map" : line === undefined ? "the source text has no such line" : esc(line.trim()) || "&nbsp;");
+}
+
+function drawTrace(fresh) {
+  const msgs = [], box = el("frames"), pick = el("script");
+  if (S.error) {
+    S.rew = null;
+    msgs.push(errorBox(S.error));
+    box.innerHTML = '<span class="fr txt">No result without a readable map.</span>';
+    pick.classList.add("hidden");
+  } else {
+    S.rew = E.rewriteStack(S.map, el("stackIn").value, fresh ? undefined : pick.value || undefined);
+    const { frames, scripts } = S.rew;
+    pick.innerHTML = scripts.urls.map((u) => '<option value="' + esc(u) + '"' + (u === S.rew.url ? " selected" : "") + ">This map describes " + esc(E.baseName(u) || u) + "</option>").join("");
+    pick.classList.toggle("hidden", scripts.urls.length < 2);
+    box.innerHTML = frames.map((f, i) => f.raw.trim() ? frameRow(f, i) : "").join("") || '<span class="fr txt">Paste a trace into the other box.</span>';
+    if (S.fit && S.fit.verdict === "mismatch") msgs.push('<div class="err">These answers are probably wrong: ' + esc(S.fit.reasons.join("; ")) + ". This looks like the map of another build" +
+      (S.fit.start ? ", and the trouble starts near " + pos(S.fit.start.line, S.fit.start.col) : "") + ".</div>");
+    const said = E.messageCheck(S.map, frames);
+    if (said && !said.ok) msgs.push('<div class="hint">The error was reading ' + code(said.word) + ", but the top frame leads to " + (said.found ? code(said.found) : "a place with no word") + ". With the right map those two normally match.</div>");
+    if (!scripts.sure) msgs.push('<div class="hint">This trace runs through ' + scripts.urls.length + " files, and a map describes one of them. I assumed the file of the top frame. You can change it below the result.</div>");
+    const P = S.map.problems;
+    if (P.length) msgs.push('<div class="hint"><b>' + many(P.length, "problem") + " in this map.</b> " + P.slice(0, 4).map((p) => esc(p.text) + (p.at === undefined ? "" : " (generated line " + (p.line + 1) + ", segment " + (p.seg + 1) + ")")).join("; ") + (P.length > 4 ? "; and more" : "") + ".</div>");
+  }
+  el("msgs").innerHTML = msgs.join("");
+}
+
+// -------------------------------------------------------------------- panes
+const WIDE = 1600, TALL = 60;                                            // how much of a big file is on the page
+
+function select(line, col) {
+  S.line = Math.max(0, line); S.col = Math.max(0, col);
+  const o = S.map ? E.original(S.map, S.line, S.col) : { kind: "none", k: -1 };
+  S.o = o; S.k = o.k; S.oline = S.ocol = -1; S.twins = [];
+  if (o.kind === "mapped") { S.src = o.source; S.oline = o.oline; S.ocol = o.ocol; S.twins = E.generated(S.map, o.source, o.oline, o.ocol).ranges; }
+  else if (S.map && S.src < 0 && S.map.sources.length) S.src = 0;
+  paint();
+}
+
+// The other direction: a click in the source selects its first generated range
+function selectOriginal(source, line, col) {
+  const g = E.generated(S.map, source, line, col), r = g.ranges[0];
+  S.src = source; S.oline = line; S.ocol = g.ocol; S.twins = g.ranges;
+  if (r) { S.line = r.line; S.col = r.from; S.k = r.k; S.o = E.segment(S.map, r.k); }
+  else { S.k = -1; S.o = { kind: "unused", k: -1 }; }
+  paint();
+}
+
+function paint() {
+  const o = S.o;
+  if (document.activeElement !== el("gl")) el("gl").value = S.line + 1;
+  if (document.activeElement !== el("gc")) el("gc").value = S.col + 1;
+  if (S.src >= 0) el("srcSel").value = String(S.src);
+  el("where").innerHTML = o.kind === "mapped" ? "comes from <b>" + esc(nameOf(S.src)) + ":" + pos(S.oline, S.ocol) + "</b>" + (S.twins.length > 1 ? ", which is used in " + S.twins.length + " places" : "")
+    : o.kind === "unused" ? "Nothing in the generated file comes from line " + (S.oline + 1) + " at or before that column."
+    : o.kind === "none" ? "" : WHY[o.kind];
+  drawGen(); drawOrg(); drawSegment();
+  document.querySelectorAll("#frames [data-f]").forEach((b) => { const f = S.rew.frames[+b.dataset.f]; b.classList.toggle("sel", o.kind !== "unused" && f.line - 1 === S.line && f.col - 1 === S.col); });
+}
+
+const lastAt = (m, k) => { while (k >= 0 && k + 1 < m.t.col.length && m.t.line[k + 1] === m.t.line[k] && m.t.col[k + 1] === m.t.col[k]) k += 1; return k; };
+
+function genLine(l, twin) {
+  const t = S.gen[l], m = S.map, a = t.length > 2 * WIDE ? Math.max(0, Math.min((l === S.line ? S.col : 0) - WIDE, t.length - 2 * WIDE)) : 0, z = Math.min(t.length, a + 2 * WIDE);
+  let html = a > 0 ? '<span class="no">… ' + comma(a) + " characters … </span>" : "", at = a;
+  const piece = (from, to, cls) => to > from ? '<span class="' + cls + '" data-c="' + from + '">' + esc(t.slice(from, to)) + "</span>" : "";
+  const put = (end, cls) => {
+    if (end <= at) return;
+    if (S.o.kind !== "unused" && l === S.line && S.col >= at && S.col < end) html += piece(at, S.col, cls) + piece(S.col, S.col + 1, cls + " at") + piece(S.col + 1, end, cls);
+    else html += piece(at, end, cls);
+    at = end;
+  };
+  if (m && l < m.lines) {
+    const on = lastAt(m, S.k);
+    let k = E.find(m, l, a);
+    if (k < 0) k = m.start[l];
+    for (; k < m.start[l + 1] && at < z; k = lastAt(m, k) + 1) {
+      const j = lastAt(m, k);
+      put(Math.min(m.t.col[k], z), "no");
+      put(Math.min(E.endCol(m, k), z), j === on ? "on" : twin.has(j) ? "tw" : m.t.n[j] === 1 ? "no" : m.t.bad[j] & 1 ? "dm" : j % 2 ? "a" : "b");
+    }
+  }
+  put(z, "no");
+  return html + (z < t.length ? '<span class="no"> … ' + comma(t.length - z) + " more characters</span>" : "");
+}
+const gap = (n, w) => n > 0 ? '<div class="gap">' + many(n, "line") + " " + w + "</div>" : "";
+const row = (l, here, html) => '<div class="ln' + (here ? " cur" : "") + '" data-l="' + l + '"><i>' + (l + 1) + '</i><div class="tx">' + html + "</div></div>";
+
+function drawGen() {
+  const P = el("gen"), L = S.gen, from = Math.max(0, Math.min(S.line, L.length - 1) - TALL), to = Math.min(L.length, S.line + TALL + 1), out = [];
+  if (!S.code) { P.innerHTML = '<div class="gap">No generated file. Positions still work. Open the file to see the code and to check that the map belongs to it.</div>'; return; }
+  const twin = new Set(S.twins.map((r) => r.k));
+  for (let l = from; l < to; l++) out.push(row(l, l === S.line, genLine(l, twin)));
+  P.innerHTML = gap(from, "above") + out.join("") + gap(L.length - to, "below");
+  reveal(P, P.querySelector(".at") || P.querySelector(".on"));
+}
+
+function drawOrg() {
+  const P = el("org"), m = S.map;
+  if (!m || S.src < 0) { P.innerHTML = '<div class="gap">' + (m ? "This map lists no sources." : "No map yet.") + "</div>"; return; }
+  const s = m.sources[S.src];
+  if (s.content === null) { P.innerHTML = '<div class="gap">The map has no text for this source (<b>sourcesContent</b> is empty), so it can only give positions.</div>'; return; }
+  const L = linesOf(s.content), mid = Math.max(0, S.oline), big = L.length > 400, from = big ? Math.max(0, mid - 100) : 0, to = big ? Math.min(L.length, mid + 101) : L.length, out = [];
+  for (let l = from; l < to; l++) {
+    const t = L[l], c = l === S.oline && S.ocol >= 0 && S.ocol < t.length ? S.ocol : -1, e = c + (E.wordAt(t, c).length || 1);
+    const piece = (x, y, cls) => y > x ? '<span class="' + cls + '" data-c="' + x + '">' + esc(t.slice(x, y)) + "</span>" : "";
+    out.push(row(l, l === S.oline, c < 0 ? piece(0, t.length, "") : piece(0, c, "") + piece(c, e, "on") + piece(e, t.length, "")));
+  }
+  P.innerHTML = gap(from, "above") + out.join("") + gap(L.length - to, "below");
+  reveal(P, P.querySelector(".on") || P.querySelector(".cur"));
+}
+
+function reveal(pane, x) {                                               // scroll the pane, never the page
+  if (!x) { pane.scrollTop = 0; return; }
+  const a = x.getBoundingClientRect(), b = pane.getBoundingClientRect();
+  if (a.top < b.top + 20 || a.bottom > b.bottom - 20) pane.scrollTop += a.top - b.top - b.height / 2;
+}
+
+// Which character is under the pointer? Measured, so it works in every browser.
+function charUnder(ev) {
+  const ln = ev.target.closest("[data-l]"), sp = ev.target.closest("[data-c]");
+  if (!ln) return null;
+  const line = +ln.dataset.l;
+  if (!sp) { const all = ln.querySelectorAll("[data-c]"), z = all[all.length - 1]; return { line, col: z && ev.target.closest(".tx") ? +z.dataset.c + z.textContent.length - 1 : 0 }; }
+  const node = sp.firstChild, base = +sp.dataset.c, r = document.createRange();
+  for (let i = 0; i < node.length; i++) {
+    r.setStart(node, i); r.setEnd(node, i + 1);
+    for (const q of r.getClientRects()) if (ev.clientX >= q.left && ev.clientX < q.right && ev.clientY >= q.top && ev.clientY < q.bottom) return { line, col: base + i };
+  }
+  return { line, col: base };
+}
+
+function drawSegment() {
+  const m = S.map, k = S.k;
+  if (!m || k < 0) {
+    const std = m && S.o.kind === "nothing-left" ? E.original(m, S.line, S.col, false) : null;
+    el("segHead").textContent = !m ? "" : S.o.kind === "nothing-left" ? "No segment starts at or before this column on this line." : "No segment selected.";
+    el("tField").innerHTML = "";
+    el("segNote").textContent = std && std.k >= 0 ? "The standard's lookup would step back to generated line " + (std.line + 1) + " and return " + (std.kind === "mapped" ? nameOf(std.source) + ":" + pos(std.oline, std.ocol) : "a segment with no source") + "." : "";
+    return;
+  }
+  const x = E.explain(m, k), g = E.segment(m, k), sec = m.secs[m.t.sec[k]], end = E.endCol(m, k), also = S.o.also || [];
+  const means = [() => "column " + (x.fields[0].total + 1), () => g.source < 0 ? "does not exist" : cut(nameOf(g.source), 26), () => "line " + (x.fields[2].total + 1), () => "column " + (x.fields[3].total + 1), () => g.name === null ? "does not exist" : cut(g.name, 26)];
+  el("segHead").innerHTML = code(x.raw) + " covers generated " + pos(g.line, g.col) + (end === Infinity ? " to the end of the line." : end === g.col + 1 ? "." : " to " + pos(g.line, end - 1) + ".") + (g.kind === "no-source" ? " One field, so there is no source." : "");
+  table("tField", [{ l: "field" }, { l: "letters" }, "difference", "total", { l: "means" }], x.fields.map((f, i) => [f.name, code(f.chars), (f.delta > 0 ? "+" : "") + comma(f.delta).replace("-", "&minus;"), comma(f.total).replace("-", "&minus;"), esc(means[i]())]));
+  el("segNote").textContent = "Totals count from 0, positions from 1." + (m.index ? " This is section " + (m.t.sec[k] + 1) + ", pasted at " + pos(sec.dLine, sec.dCol) + "." : "") +
+    (also.length ? " " + many(also.length, "more segment") + " at this column: " + also.map((a) => a.kind === "mapped" ? nameOf(a.source) + ":" + pos(a.oline, a.ocol) : a.kind).join(", ") + "." : "");
+}
+
+const PILL = { clean: ["good", "No sign of a wrong map"], mismatch: ["bad", "Looks like another build's map"], unknown: ["amb", "Cannot judge this map"] };
+function drawFit() {
+  const f = S.fit, pill = el("fitPill");
+  if (!f) {
+    pill.className = S.map ? "pill off" : ""; pill.textContent = S.map ? "Map not checked: no generated file" : "";
+    el("fitHead").textContent = S.map ? "Open the generated file as well. A map alone cannot show which build it came from." : "";
+    el("tFit").innerHTML = ""; el("fitNote").textContent = ""; return;
+  }
+  const good = S.words.filter((w) => w.ok).length, bad = S.words.find((w) => !w.ok);
+  pill.className = "pill " + PILL[f.verdict][0]; pill.textContent = PILL[f.verdict][1];
+  el("fitHead").innerHTML = f.verdict === "mismatch" ? '<span class="warn">Probably not.</span> ' + esc(f.reasons.join("; ").replace(/^./, (c) => c.toUpperCase())) + "." :
+    f.verdict === "clean" ? '<span class="ok">No sign that it does not.</span> The segments start where words start.' : "Cannot tell. " + (f.segments < E.LIMIT.NEAR ? "The map has only " + many(f.segments, "segment") + "." : "A few segments start inside a word.");
+  table("tFit", [{ l: "check" }, "result"], [
+    ["segments that start inside a word", comma(f.midWord) + " of " + comma(f.segments)],
+    ["most of them among " + E.LIMIT.NEAR + " neighbours", f.worst + ", limit " + (E.LIMIT.TOO_MANY - 1)],
+    ["segments past the end of a line", comma(f.pastEnd)],
+    ["debug IDs", f.debugId === null ? "not in both files" : f.debugId ? "equal" : "different"],
+    ["property names found on the source line", S.words.length ? comma(good) + " of " + comma(S.words.length) : "none to compare"]
+  ].concat(f.start ? [["trouble starts near", pos(f.start.line, f.start.col)]] : []));
+  el("fitNote").innerHTML = (bad ? code("." + bad.word) + " at " + pos(bad.line, bad.col) + " leads to " + code(cut(bad.there.trim(), 40) || " ") + ". " : "") + "Property names are evidence for you. They are not part of the verdict.";
+}
+
+// ------------------------------------------------------------------- events
+function loadPreset(i) {
+  const p = PRESETS[i][1];
+  S.mapText = p.map; S.code = p.code; S.src = -1;
+  el("mapIn").value = p.map; el("codeIn").value = p.code; el("stackIn").value = p.stack; el("base").value = "";
+  el("mapIn").placeholder = el("codeIn").placeholder = "";
+  return refresh();
+}
+const ownFiles = () => { el("preset").value = "own"; };
+let timer = 0;
+const soon = (keep) => { clearTimeout(timer); timer = setTimeout(() => refresh(keep), 200); };
+el("preset").innerHTML = PRESETS.map((p, i) => '<option value="' + i + '">' + esc(p[0]) + "</option>").join("") + '<option value="own">Your own files</option>';
+el("preset").onchange = (ev) => {
+  if (ev.target.value !== "own") { loadPreset(+ev.target.value); return; }
+  S.mapText = S.code = ""; for (const id of ["mapIn", "codeIn", "stackIn"]) el(id).value = "";
+  el("own").open = true; refresh();
+};
+el("mapIn").oninput = () => { S.mapText = el("mapIn").value; ownFiles(); soon(); };
+el("codeIn").oninput = () => { S.code = el("codeIn").value; ownFiles(); inlineMap(); soon(); };
+el("base").oninput = () => soon(true);
+function traceChanged(fresh) {
+  if (!S.map) return;
+  drawTrace(fresh);
+  const f = S.rew.frames.find((x) => x.o);
+  if (f) select(f.line - 1, f.col - 1); else paint();
+}
+el("stackIn").oninput = () => { ownFiles(); traceChanged(true); };
+el("script").onchange = () => traceChanged(false);
+
+// A generated file can carry its map inside itself
+function inlineMap() {
+  const u = E.mapUrl(S.code);
+  if (!u || !u.startsWith("data:") || S.mapText.trim()) return;
+  S.mapText = u; el("mapIn").value = ""; el("mapIn").placeholder = "(using the map inside the generated file)";
+}
+const BIG = 300000;                                                      // a huge textarea is slower than the decoder
+async function openFile(input, box, put) {
+  const f = input.files[0];
+  if (!f) return;
+  const t = await f.text();
+  ownFiles();
+  el(box).value = t.length > BIG ? "" : t;
+  el(box).placeholder = t.length > BIG ? "(" + f.name + ", " + comma(t.length) + " characters, read from the file)" : "";
+  input.value = "";
+  put(t);
+  refresh();
+}
+el("mapFile").onchange = (ev) => openFile(ev.target, "mapIn", (t) => { S.mapText = t; });
+el("codeFile").onchange = (ev) => openFile(ev.target, "codeIn", (t) => { const u = E.mapUrl(t); S.code = t; if (u && u.startsWith("data:")) S.mapText = ""; inlineMap(); });
+
+el("frames").onclick = (ev) => { const b = ev.target.closest("[data-f]"); if (b) { const f = S.rew.frames[+b.dataset.f]; select(f.line - 1, f.col - 1); } };
+el("gen").onclick = (ev) => { const p = charUnder(ev); if (p) select(p.line, p.col); };
+el("org").onclick = (ev) => { const p = charUnder(ev); if (p && S.map) selectOriginal(S.src, p.line, p.col); };
+el("srcSel").onchange = (ev) => { S.src = +ev.target.value; S.oline = S.ocol = -1; drawOrg(); };
+for (const id of ["gl", "gc"]) el(id).oninput = () => { const l = parseInt(el("gl").value, 10), c = parseInt(el("gc").value, 10); if (l > 0 && c > 0) select(l - 1, c - 1); };
+el("next").onclick = () => {
+  if (!S.map) return;
+  const k = lastAt(S.map, E.find(S.map, S.line, S.col, false)) + 1;
+  if (k < S.map.t.col.length) select(S.map.t.line[k], S.map.t.col[k]);
+};
+el("prev").onclick = () => {
+  if (!S.map) return;
+  const here = E.find(S.map, S.line, S.col), k = here >= 0 && S.map.t.col[here] < S.col ? here : S.col > 0 ? E.find(S.map, S.line, S.col - 1, false) : E.find(S.map, S.line - 1, Infinity, false);
+  if (k >= 0) select(S.map.t.line[k], S.map.t.col[k]);
+};
+el("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(S.rew ? S.rew.text : ""); el("copied").textContent = "Copied."; }
+  catch (e) { el("copied").textContent = "The browser did not allow copying."; }
+  setTimeout(() => { el("copied").textContent = ""; }, 1800);
+};
+
+function showTab(name) {
+  for (const [t, b] of [["look", "tabLook"], ["und", "tabUnd"], ["build", "tabBuild"]]) {
+    el(t).classList.toggle("hidden", t !== name);
+    el(b).classList.toggle("tab-active", t === name);
+  }
+  if (name === "look") paint();
+}
+
+// --------------------------------------------------------------- Understand
+const each = (fn) => NEW_LINES.slice(0, 3).forEach((t, l) => { for (let c = 0; c < t.length; c++) fn(l, c); });
+const same = (a, b) => a.kind === b.kind && a.source === b.source && a.oline === b.oline && a.ocol === b.ocol;
+const where = (m, o) => o.kind === "mapped" ? m.sources[o.source].url + ":" + pos(o.oline, o.ocol) : o.kind === "no-source" ? "no source" : o.kind === "damaged" ? "damaged" : "nothing";
+const lineText = (m, o) => o.kind === "mapped" ? (linesOf(m.sources[o.source].content)[o.oline] || "").trim() : "";
+const shortFrame = (f) => code(f.raw.trim().replace(/https:.*\//, ""));
+const CLAIMS = {};
+
+(function understand() {
+  const J = JSON.parse(FILES.newMap), t = NEW.t, N = t.col.length;
+  table("tMap", [{ l: "field" }, { l: "in the example" }, { l: "what it is for" }], [
+    [code("version"), "3", "always 3"],
+    [code("sources"), J.sources.map(code).join(" "), "the original files, numbered from 0"],
+    [code("sourcesContent"), J.sourcesContent.map((s) => comma(s.length)).join(" + ") + " characters", "the text of those files, so the map works on its own"],
+    [code("names"), J.names.length + " names", "what variables were called before"],
+    [code("mappings"), comma(J.mappings.length) + " characters, " + N + " segments, " + NEW.lines + " lines", "the list itself"],
+    [code("sourceRoot"), "not used", "text to put in front of every source"],
+    [code("ignoreList"), "not used", "which sources are third-party code"]
+  ]);
+
+  // step 2
+  const bits = (v) => [...E.vlqEncode(v)].map((c) => { const b = E.B64.indexOf(c).toString(2).padStart(6, "0"); return b[0] + "&nbsp;" + b.slice(1); }).join(" &nbsp; ");
+  table("tVlq", ["number", { l: "letters" }, { l: "bits: one for \"more\", five for the value" }, { l: "" }], [[0, ""], [1, ""], [-1, "the sign is the last bit"], [15, "the largest in one letter"], [16, "needs a second letter"], [17, "example in the standard"], [-10, "example in the standard"], [1000, ""], [2147483647, "the largest"], [-2147483648, "the odd one"]]
+    .map(([v, n]) => [comma(v).replace("-", "&minus;"), code(E.vlqEncode(v)), '<span class="mono">' + bits(v) + "</span>", n]));
+
+  // step 3
+  table("tSeg", [{ l: "letters" }, "fields", { l: "written" }, { l: "generated" }, { l: "comes from" }, { l: "name" }], Array.from({ length: 6 }, (_, k) => {
+    const x = E.explain(NEW, k), g = E.segment(NEW, k);
+    return [code(x.raw), g.fields, x.fields.map((f) => f.delta).join(", ").replace(/-/g, "&minus;"), pos(g.line, g.col), esc(where(NEW, g)), g.name === null ? "" : code(g.name)];
+  }));
+
+  // step 4: two wrong decoders, run on the real map
+  const good = toLines(NEW), diff = (a) => good.reduce((n, l, i) => n + l.filter((g, j) => String(a[i][j]) !== String(g)).length, 0);
+  const allReset = J.mappings.split(";").map((r) => toLines({ lines: 1, t: E.decodeMappings(r, 1e9, 1e9).table })[0]);
+  let carry = 0;
+  const never = good.map((l) => { const out = l.map((g) => [g[0] + carry, ...g.slice(1)]); carry = out.length ? out[out.length - 1][0] : carry; return out; });
+  Object.assign(CLAIMS, { segs: String(N), resetAll: String(diff(allReset)), resetNone: String(diff(never)) });
+  const b = NEW.start[1];
+  table("tTot", [{ l: "line" }, { l: "letters" }, "generated column", "source", "original line", "original column", "name"], [b - 2, b - 1, b, b + 1].map((k) => {
+    const x = E.explain(NEW, k), f = (i) => x.fields[i] ? comma(x.fields[i].before) + " " + (x.fields[i].delta < 0 ? "&minus; " : "+ ") + Math.abs(x.fields[i].delta) + " = <b>" + comma(x.fields[i].total) + "</b>" : "";
+    return { cls: k === b ? "here" : "", cells: [t.line[k] + 1, code(x.raw), f(0), f(1), f(2), f(3), f(4)] };
+  }));
+
+  // steps 5, 6 and 10: every position of the generated file, with both maps
+  let chars = 0, off = 0, oldAns = 0, oldOk = 0;
+  each((l, c) => {
+    const a = E.original(NEW, l, c), o = E.original(OLD, l, c);
+    chars += 1;
+    if (!same(a, E.original(NEW, l, c + 1))) off += 1;
+    if (o.kind !== "mapped") return;
+    oldAns += 1;
+    if (a.kind === "mapped" && NEW.sources[a.source].url === OLD.sources[o.source].url && a.ocol === o.ocol && lineText(NEW, a) === lineText(OLD, o)) oldOk += 1;
+  });
+  Object.assign(CLAIMS, { chars: String(chars), offBy: String(off), oldAns: String(oldAns), oldOk: String(oldOk), midRight: String(E.fit(NEW, FILES.newCode).midWord), midOld: String(E.fit(OLD, FILES.newCode).midWord) });
+  const c0 = NEW_LINES[0].indexOf("].price"), near = [[0, 5]].concat(Array.from({ length: 6 }, (_, i) => [0, c0 - 1 + i]));
+  table("tNear", [{ l: "generated" }, { l: "character" }, { l: "nearest segment" }, { l: "answer" }, { l: "source line" }], near.map(([l, c]) => {
+    const o = E.original(NEW, l, c);
+    return { cls: o.k >= 0 && o.col === c ? "here" : "", cells: [pos(l, c), code(NEW_LINES[l][c]), o.k < 0 ? "none" : o.col === c ? "starts here" : many(c - o.col, "column") + " back", esc(where(NEW, o)), o.k < 0 ? "" : code(cut(lineText(NEW, o), 46))] };
+  }));
+
+  // step 6: two engines, one crash
+  const A = E.rewriteStack(NEW, STACKS.chromium).frames.filter((f) => f.o), W = E.rewriteStack(NEW, STACKS.webkit).frames.filter((f) => f.o);
+  table("tEng", [{ l: "frame" }, { l: "Chromium says" }, { l: "through the map" }, { l: "if you forget the &minus;1" }, { l: "WebKit says" }, { l: "through the map" }], A.map((f, i) => {
+    const slip = E.original(NEW, f.line - 1, f.col), w = W[i];
+    return { cls: f.where !== w.where ? "here" : "", cells: [i + 1, f.line + ":" + f.col, esc(f.where), same(slip, f.o) ? "same" : esc(where(NEW, slip)), w.line + ":" + w.col, f.where === w.where ? "same" : esc(w.where)] };
+  }));
+
+  // step 7
+  const last = A[A.length - 1];
+  table("tNone", [{ l: "map" }, { l: "generated" }, { l: "code from there on" }, { l: "answer" }], [["as esbuild wrote it", NEW], ["with one segment added at " + pos(WRAP.line, WRAP.col), E.parseMap(PATCHED).map]].map(([n, m]) =>
+    [n, last.line + ":" + last.col, code(NEW_LINES[last.line - 1].slice(last.col - 1)), esc(where(m, E.original(m, last.line - 1, last.col - 1)))]));
+
+  // step 8
+  table("tNames", [{ l: "frame in the trace" }, { l: "word at that position" }, { l: "function it is in" }, { l: "how I know" }], A.map((f, i) => {
+    const w = f.o.name || E.wordAt(linesOf(NEW.sources[f.o.source].content)[f.o.oline], f.o.ocol);
+    return [shortFrame(f), w ? code(w) : "none", f.callee ? code(f.callee) : "none", f.callee ? "it is the word in frame " + (i + 2) : "code outside any function"];
+  }));
+  table("tRoot", [{ l: "sourceRoot" }, { l: "source" }, { l: "result, for a map at https://shop.example/assets/app.js.map" }], [["", "src/cart.js"], [null, "src/cart.js"], ["https://cdn.example/v2", "src/cart.js"], ["/root/", "src/cart.js"], [null, "https://cdn.example/a.js"], ["lib", "https://cdn.example/a.js"]].map(([r, s]) =>
+    [r === null ? "missing" : code(r === "" ? "\"\"" : r), code(s), code(E.resolveSource(r, s, "https://shop.example/assets/app.js.map"))]));
+
+  // step 9
+  const X = E.parseMap(SITE_MAP).map, xf = E.rewriteStack(X, STACKS.site).frames.filter((f) => f.o);
+  table("tIdx", [{ l: "section" }, { l: "pasted at" }, { l: "source" }, "segments", { l: "first segment on its own" }, { l: "in the joined file" }], X.secs.map((s, i) => {
+    const k = X.t.sec.indexOf(i);
+    return [i + 1, pos(s.dLine, s.dCol), code(X.sources[s.srcBase].url), X.t.sec.filter((q) => q === i).length, pos(0, E.explain(X, k).fields[0].total), pos(X.t.line[k], X.t.col[k])];
+  }));
+  table("tIdxF", [{ l: "frame in the joined file" }, { l: "through the index map" }, { l: "" }], xf.map((f) => [shortFrame(f), esc(f.text.trim()), X.sources[f.o.source].ignored ? '<span class="pill off">ignore list</span>' : ""]));
+
+  // step 10
+  const Z = E.rewriteStack(OLD, STACKS.chromium).frames.filter((f) => f.o);
+  table("tOld", [{ l: "frame" }, { l: "right map" }, { l: "source line" }, { l: "old map" }, { l: "source line" }], A.map((f, i) => {
+    const z = Z[i], ok = f.where === z.where;
+    return { cls: ok ? "" : "here", cells: [f.line + ":" + f.col, esc(f.where), code(cut(lineText(NEW, f.o), 44)), ok ? "same" : '<span class="warn">' + esc(z.where) + "</span>", ok ? "" : code(cut(lineText(OLD, z.o), 44))] };
+  }));
+
+  // step 11
+  const wrap = (m) => JSON.stringify({ version: 3, sources: ["a.js"], names: ["n"], mappings: m });
+  table("tErr", [{ l: "input" }, { l: "what this page says" }], [
+    ["AAAA,AA"], ["AAAAAA"], ["AAAA,,CACA"], ["AAAA,CAAg"], ["AAAA,CAA!A"], ["AAAggggggE"], ["EAAA,JAAA"], ["AKAA"], ["AAAAE"],
+    ["two sections, the second one first", JSON.stringify({ version: 3, sections: [5, 2].map((c) => ({ offset: { line: 0, column: c }, map: JSON.parse(wrap("AAAA")) })) })],
+    ["an index map inside an index map", JSON.stringify({ version: 3, sections: [{ offset: { line: 0, column: 0 }, map: { version: 3, sections: [] } }] })]
+  ].map(([n, j]) => {
+    const r = E.parseMap(j || wrap(n));
+    return [j ? n : code(n), r.ok ? '<span class="pill amb">warning</span> ' + esc(r.map.problems.map((p) => p.text).join("; ")) : '<span class="pill bad">error</span> ' + esc(r.error.text) + (r.error.at !== undefined ? " (character " + (r.error.at + 1) + ")" : "")];
+  }));
+})();
+
+document.querySelectorAll("pre[data-fn]").forEach((p) => {
+  const src = String(E[p.dataset.fn]).split("\n"), pad = Math.min(...src.slice(1).filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length));
+  p.textContent = [src[0], ...src.slice(1).map((l) => l.slice(pad))].join("\n");
+});
+
+// --------------------------------------------------------------- self-check
+async function selfCheck() {
+  const out = [], tests = [], t = (label, fn, detail = "") => tests.push([label, fn, detail]);
+  const M = (mappings, more) => JSON.stringify(Object.assign({ version: 3, sources: ["a.js", "b.js"], names: ["n0", "n1"], mappings }, more));
+  const errs = (mappings, code, at) => { const r = E.parseMap(M(mappings)); return !r.ok && r.error.code === code && r.error.at === at; };
+  const V = (s) => E.vlqDecode(s, 0).value, look = (text, l, c) => { const m = E.parseMap(text).map; return where(m, E.original(m, l, c)); };
+
+  t("the standard's two examples: <code>iB</code> is 17 and <code>V</code> is &minus;10", () => V("iB") === 17 && V("V") === -10);
+  t("<code>B</code> is &minus;2^31, <code>C</code> is 1, <code>D</code> is &minus;1", () => V("B") === -2147483648 && V("C") === 1 && V("D") === -1);
+  t("every power of two up to 2^30 and its neighbours round-trip with both signs", () => {
+    for (let k = 0; k < 31; k++) for (const v of [2 ** k - 1, 2 ** k, 2 ** k + 1]) for (const s of [v, -v || 0]) { const e = E.vlqEncode(s), d = E.vlqDecode(e, 0); if (d.value !== s || d.next !== e.length) return false; }
+    return true;
+  }, "186 values");
+  t("both 32-bit limits decode, and one step further is an error", () => V(E.vlqEncode(2147483647)) === 2147483647 && V(E.vlqEncode(-2147483648)) === -2147483648 && E.vlqDecode("ggggggE", 0).err === "TOO_BIG");
+  t("extra zero digits are legal and change nothing", () => V("gA") === 0 && V("ihA") === 17 && V("ihggggggggA") === 17);
+  t("the standard's sample decodes, with both longer segments marked as damaged", () => { const m = E.parseMap(SPEC_MAP).map; return m.t.col.length === 3 && m.lines === 3 && [0, 1, 2].map((k) => E.segment(m, k).kind).join() === "no-source,damaged,damaged" && m.t.oc[1] === -2147483648; });
+  t("the column starts again on each line and the other totals do not", () => { const m = E.parseMap(M("IAAA;IACA;IACA")).map; return m.t.col.join() === "4,4,4" && m.t.ol.join() === "0,1,2"; });
+  t("both esbuild maps decode without a problem", () => NEW.problems.length === 0 && OLD.problems.length === 0 && NEW.lines === 3 && OLD.lines === 3);
+  t("decoding and encoding again gives esbuild's own string", () => E.encodeMappings(toLines(NEW)) === JSON.parse(FILES.newMap).mappings && E.encodeMappings(toLines(OLD)) === JSON.parse(FILES.oldMap).mappings);
+  t("every five-field segment leads to its own name in the source", () => { for (let k = 0; k < NEW.t.col.length; k++) { const g = E.segment(NEW, k); if (g.name !== null && E.wordAt(linesOf(NEW.sources[g.source].content)[g.oline], g.ocol) !== g.name) return false; } return true; }, NEW.t.n.filter((x) => x === 5).length + " names");
+  t("the crash resolves to <code>product.price</code> in lineTotal", () => E.rewriteStack(NEW, STACKS.chromium).frames[1].text === "    at lineTotal (src/cart.js:10:25)");
+  t("the three functions get their real names back", () => E.rewriteStack(NEW, STACKS.chromium).frames.map((f) => f.callee).filter(Boolean).join() === "lineTotal,cartTotal,showTotal");
+  t("the WebKit format is read, and written in its own style", () => E.rewriteStack(NEW, STACKS.webkit).frames[1].text === "cartTotal@src/cart.js:17:14");
+  t("lines from MDN's Firefox and Safari samples parse", () => { const f = E.parseStack("baz@filename.js:10:15\nbar@filename.js:6:3\n@filename.js:13:1\nglobal code@filename.js:13:4\neval@[native code]"); return f.map((x) => x.kind).join() === "frame,frame,frame,frame,opaque" && f[2].fn === "" && f[2].line === 13 && f[0].col === 15; });
+  t("V8's other shapes: async, new, [as x], a Windows path, eval, native", () => {
+    const f = E.parseStack("    at async go (http://h:80/a.js?v=2:3:4)\n    at new Cart (a.js:1:2)\n    at Object.t [as run] (C:\\w\\a.js:5:6)\n    at eval (eval at foo (a.js:7:8), <anonymous>:1:1)\n    at Array.map (<anonymous>)\n    at async Promise.all (index 0)\n    at a.js:9:10");
+    return f.map((x) => x.kind).join() === "frame,frame,frame,frame,opaque,opaque,frame" && f[0].url === "http://h:80/a.js?v=2" && f[0].col === 4 && f[2].url === "C:\\w\\a.js" && f[3].line === 7 && f[3].viaEval && f[6].fn === "";
+  });
+  t("frames from another script are left alone", () => { const m = E.parseMap(JSON.stringify(Object.assign(JSON.parse(FILES.newMap), { file: "app.min.js" }))).map, r = E.rewriteStack(m, "    at x (https://h/jquery.js:1:75)\n    at u (https://h/app.min.js:1:75)"); return r.frames[0].result === "other-file" && r.frames[1].result === "mapped"; });
+  t("nothing to the left gives no answer, and the standard's fallback is kept apart", () => { const m = E.parseMap(M("AAAA;IACA")).map; return E.original(m, 1, 0).kind === "nothing-left" && E.original(m, 1, 0, false).oline === 0 && E.original(m, 1, 4).oline === 1; });
+  t("a one-field segment means no source, until the next segment", () => { const m = M("AAAA,E,EACA"); return look(m, 0, 1) === "a.js:1:1" && look(m, 0, 3) === "no source" && look(m, 0, 4) === "a.js:2:1"; });
+  t("two segments at one column are both reported", () => { const o = E.original(E.parseMap(M("AAAA,AACA")).map, 0, 3); return o.oline === 1 && o.also.length === 1 && o.also[0].oline === 0; });
+  t("segments out of order are sorted", () => { const m = E.parseMap(M("IAAA,FACA,EACA")).map; return m.t.col.join() === "2,4,4" && m.t.ol.join() === "1,0,2"; });
+  t("sections keep their own sources, and the column offset applies to one line only", () => {
+    const m = E.parseMap(JSON.stringify({ version: 3, sections: [{ offset: { line: 1, column: 5 }, map: JSON.parse(M("AAAA;AACA")) }, { offset: { line: 2, column: 9 }, map: JSON.parse(M("ACAA", { sources: ["c.js", "d.js"] })) }] })).map;
+    return m.t.line.join() === "1,2,2" && m.t.col.join() === "5,0,9" && where(m, E.original(m, 2, 9)) === "d.js:1:1";
+  });
+  t("the joined example crosses both sections, and one frame is in the ignore list", () => { const m = E.parseMap(SITE_MAP).map, f = E.rewriteStack(m, STACKS.site).frames.filter((x) => x.o); return f[0].where === "src/stock.js:2:20" && f[2].where.startsWith("vendor/each.js:4:") && m.sources[0].ignored && !m.sources[1].ignored; });
+  t("malformed strings name the character", () => errs("AAAA,AA", "FIELD_COUNT", 5) && errs("AAA", "FIELD_COUNT", 0) && errs("AAAAAA", "FIELD_COUNT", 0) && errs("AAAA,,CACA", "NO_NUMBER", 4) && errs("AAAA,", "NO_NUMBER", 4) && errs("AAAg", "CUT_SHORT", 4) && errs("AA!A", "NO_NUMBER", 2) && errs("AAAggggggE", "TOO_BIG", 3) && errs("EAAA,JAAA", "NEGATIVE_COLUMN", 5));
+  t("bad JSON, a bare mappings string, a missing list and a nested index map are errors", () => ["{", "AAAA;AACA", "[]", "{\"version\":3,\"mappings\":\"\"}", JSON.stringify({ version: 3, sections: [{ offset: { line: 0, column: 0 }, map: { version: 3, sections: [] } }] })].every((x) => !E.parseMap(x).ok));
+  t("the <code>)]}'</code> first line and a data: URL are both accepted", () => E.parseMap(")]}'garbage here\n" + FILES.newMap).ok && E.parseMap("data:application/json;base64," + btoa(M("AAAA"))).map.t.col.length === 1);
+  t("the old map answers almost everything, and is caught", () => +CLAIMS.oldAns > 0.95 * +CLAIMS.chars && +CLAIMS.oldOk < 0.25 * +CLAIMS.chars && E.fit(OLD, FILES.newCode).verdict === "mismatch" && E.fit(NEW, FILES.oldCode).verdict === "mismatch");
+  t("the examples in the list do what their names say", () => PRESETS.every(([, p], i) => { const r = E.parseMap(p.map); return i === 6 ? !r.ok && r.error.at === 8 : r.ok; }) && PRESETS[3][1].map !== FILES.newMap);
+  t("the two right maps are not accused", () => E.fit(NEW, FILES.newCode).verdict === "clean" && E.fit(OLD, FILES.oldCode).verdict === "clean");
+  t("the error message exposes the old map even without the generated file", () => { const a = E.messageCheck(NEW, E.rewriteStack(NEW, STACKS.chromium).frames), b = E.messageCheck(OLD, E.rewriteStack(OLD, STACKS.chromium).frames); return a.ok && !b.ok && a.found === "price"; });
+  t("debug IDs decide when both files have one", () => { const id = "85314830-023f-4cf1-a267-535f4e37bb17", m = E.parseMap(JSON.stringify(Object.assign(JSON.parse(FILES.newMap), { debugId: id }))).map; return E.fit(m, FILES.newCode + "//# debugId=" + id).debugId === true && E.fit(m, FILES.newCode + "//# debugId=" + id.replace(/^8/, "9")).verdict === "mismatch"; });
+  t("the last comment of a file gives the map's name, and the standard's ambiguous sample gives none", () => E.mapUrl(FILES.newCode) === "app.min.js.map" && E.mapUrl("let a = `\n//# sourceMappingURL=foo.js.map\n// `") === null);
+  t("there and back: the generated ranges of every source position lead to it again", () => { for (let k = 0; k < NEW.t.col.length; k++) { const g = E.segment(NEW, k), r = E.generated(NEW, g.source, g.oline, g.ocol).ranges; if (!r.some((x) => x.k === k) || !r.every((x) => where(NEW, E.original(NEW, x.line, x.from)) === where(NEW, g))) return false; } return true; }, NEW.t.col.length + " segments");
+  t("300 seeded random maps: encode, decode, compare, and look up against a plain scan", () => {
+    const r = E.prng(8501), int = (n) => Math.floor(r() * n);
+    for (let i = 0; i < 300; i++) {
+      const lines = Array.from({ length: 1 + int(5) }, () => { let c = 0; return Array.from({ length: int(7) }, () => { c += int(6); return [c, int(2), int(900), int(90), int(2)].slice(0, [1, 4, 4, 5][int(4)]); }); });
+      const m = E.parseMap(M(E.encodeMappings(lines))).map;
+      if (JSON.stringify(toLines(m)) !== JSON.stringify(lines)) return false;
+      const l = int(lines.length), c = int(40), hit = lines[l].filter((g) => g[0] <= c).pop(), o = E.original(m, l, c);
+      if (hit ? o.k < 0 || o.col !== hit[0] || o.oline !== (hit.length > 1 ? hit[2] : -1) : o.k !== -1) return false;
+    }
+    return true;
+  }, "seed 8501");
+  t("every live number in the text equals the value computed on this load", () => [...document.querySelectorAll("[data-n]")].every((x) => x.textContent === CLAIMS[x.dataset.n]) && Object.keys(CLAIMS).every((k) => document.querySelector('[data-n="' + k + '"]')), Object.keys(CLAIMS).length + " numbers");
+  t("the title and the heading quote the same numbers", () => document.title.includes(CLAIMS.oldAns + " answers, " + CLAIMS.oldOk + " right") && document.querySelector("h1").textContent.replace(/\s+/g, " ").includes(CLAIMS.oldAns + " of " + CLAIMS.chars + " positions here and got " + CLAIMS.oldOk + " right"));
+
+  let bad = 0;
+  for (const [label, fn, detail] of tests) {
+    await pause();
+    let pass = false, note = detail;
+    try { pass = fn() === true; } catch (e) { note = "threw: " + e.message; }
+    if (!pass) { bad += 1; console.error("self-check failed: " + label + " " + note); }
+    out.push('<div><span class="' + (pass ? "ok" : "warn") + '">' + (pass ? "PASS" : "FAIL") + "</span><span>" + label + '</span><span class="m">' + note + "</span></div>");
+  }
+  const n = tests.length;
+  el("selftest").innerHTML = '<p class="note" style="margin:0 0 8px"><b class="' + (bad ? "warn" : "ok") + '">' + (bad ? n + " checks, " + bad + " FAILED" : n + " checks, all passing") + "</b></p>" + out.join("");
+}
+loadPreset(0).then(selfCheck);
+</script>
+</body>
+</html>

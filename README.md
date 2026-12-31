@@ -86,6 +86,7 @@ Every lesson is a single, self-contained HTML file with three tabs — 👁 **LO
 - [SolveFromZero · Day 82 — Bloom filters](https://dev48.in/solve/day82-bloom-filter.html) — `day82-bloom-filter.html`
 - [SolveFromZero · Day 83 — URI Template Expander (RFC 6570)](https://dev48.in/solve/day83-uri-template.html) — `day83-uri-template.html`
 - [SolveFromZero · Day 84 — Protobuf decoder without the .proto](https://dev48.in/solve/day84-protobuf-wire.html) — `day84-protobuf-wire.html`
+- [SolveFromZero · Day 85 — Source map decoder](https://dev48.in/solve/day85-source-map-decoder.html) — `day85-source-map-decoder.html`
 
 ---
 Part of **Zero to Hero** — build something real from scratch, every day: https://dev48v.infy.uk
