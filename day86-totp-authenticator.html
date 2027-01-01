@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'" />
+<link rel="icon" href="data:," />
+<title>SolveFromZero &middot; Day 86 &mdash; TOTP authenticator: "5 wrong codes, then locked for 15 minutes" is a 41% chance in a year</title>
+<meta name="description" content="An authenticator app and the server that checks its codes, in one page, written from the RFCs. Paste a secret or an otpauth:// address, move the phone's clock, and see what each lockout rule gives a guesser: 5 wrong codes and a 15 minute lock is a 41% chance in a year." />
+<style>
+  :root { --ink:#0f172a; --sub:#475569; --line:#e2e8f0; --bg:#f8fafc; --accent:#1d4ed8; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Inter",system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1152px; margin:0 auto; padding:16px; }
+  @media (min-width:768px){ .wrap { padding:24px; } }
+  header { background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; }
+  @media (max-width:767px){ header { position:static; } }
+  header .wrap { padding-top:16px; padding-bottom:14px; }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 6px; }
+  h1 { font-size:19px; line-height:1.45; font-weight:900; margin:0 0 12px; }
+  @media (min-width:768px){ h1 { font-size:22px; } }
+  h2 { font-size:24px; font-weight:900; margin:0 0 8px; }
+  h3 { font-size:19px; font-weight:800; margin:20px 0 6px; }
+  p { line-height:1.6; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .tabs button { font:inherit; font-size:14px; font-weight:600; padding:8px 20px; border:0; border-radius:8px; background:#f1f5f9; cursor:pointer; }
+  .tabs button.tab-active { background:#0f172a; color:#fff; }
+  .hidden { display:none; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(15,23,42,.12); padding:20px; min-width:0; }
+  @media (max-width:500px){ .card { padding:14px; } }
+  .stack > * + * { margin-top:20px; }
+  .grid2 { display:grid; gap:16px 20px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px){ .grid2 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+  .lbl { display:block; font-size:12px; font-weight:800; letter-spacing:.1em; color:#64748b; margin:0 0 6px; }
+  .note { font-size:12.5px; color:#475569; margin:8px 0 0; line-height:1.55; }
+  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; font-size:11.5px; overflow-x:auto; line-height:1.35; margin:0; white-space:pre; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#f1f5f9; padding:1px 4px; border-radius:4px; font-size:.92em; overflow-wrap:anywhere; }
+  .tblwrap { overflow-x:auto; }
+  .tblwrap + .tblwrap { margin-top:14px; }
+  table.num { border-collapse:collapse; width:100%; min-width:560px; }
+  table.wide { min-width:760px; }
+  table.slim { min-width:0; }
+  table.num td, table.num th { padding:4px 9px; font-variant-numeric:tabular-nums; vertical-align:top; }
+  table.num th { font-size:11px; letter-spacing:.05em; color:#64748b; text-align:right; font-weight:700; }
+  table.num th:first-child, table.num td:first-child, table.num td.l, table.num th.l { text-align:left; }
+  table.num td { text-align:right; font-size:12.5px; border-top:1px solid var(--line); }
+  tr.here td { background:#f0fdfa; font-weight:700; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:800; }
+  .pill.good { background:#dcfce7; color:#166534; }
+  .pill.bad { background:#fee2e2; color:#991b1b; }
+  .pill.amb { background:#fef3c7; color:#854d0e; }
+  .pill.off { background:#f1f5f9; color:#475569; }
+  .ok { color:#166534; font-weight:800; }
+  .warn { color:#991b1b; font-weight:800; }
+  #selftest div { display:grid; grid-template-columns:52px 1fr; gap:8px; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); align-items:start; }
+  #selftest div span.m { grid-column:2; font-size:11.5px; color:#64748b; }
+  .ctl { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+  .ctl button { font:inherit; font-size:13px; font-weight:700; padding:6px 12px; min-height:34px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; color:var(--ink); }
+  .ctl select, .ctl input[type=number], .ctl input[type=text] { font:inherit; font-size:13px; padding:6px 8px; min-height:34px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); max-width:100%; }
+  .ctl input[type=number] { width:72px; }
+  textarea { width:100%; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:1.55;
+             padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); resize:vertical; }
+  .err { background:#fee2e2; color:#991b1b; border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; line-height:1.55; margin-top:10px; }
+  .err code { background:#fff; color:#7f1d1d; }
+  .hint { background:#fef9c3; color:#713f12; border-radius:10px; padding:10px 12px; font-size:13px; margin-top:10px; line-height:1.55; }
+  .step { font-size:11px; font-weight:800; letter-spacing:.16em; color:var(--accent); margin:0 0 6px; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .sum { font-size:13px; color:#334155; margin:0; line-height:1.55; }
+  a { color:var(--accent); }
+  footer { border-top:1px solid var(--line); margin-top:28px; padding:18px 0 40px; font-size:13px; color:#475569; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, svg:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .ctl button.main { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .ctl button:disabled, .ctl input:disabled, .ctl select:disabled { opacity:.5; cursor:default; }
+  .code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:54px; line-height:1.15; font-weight:800; letter-spacing:.02em; margin:8px 0 6px; color:var(--ink); white-space:nowrap; }
+  @media (max-width:500px){ .code { font-size:44px; } }
+  .code.low { color:#b91c1c; }
+  .bar2 { height:6px; border-radius:3px; background:#e2e8f0; overflow:hidden; margin:0 0 8px; }
+  .bar2 i { display:block; height:100%; background:var(--accent); border-radius:3px; }
+  .bar2 i.low { background:#b91c1c; }
+  .ans { border-radius:10px; padding:10px 12px; font-size:13px; line-height:1.55; background:#f1f5f9; color:#334155; }
+  .ans.good { background:#dcfce7; color:#14532d; }
+  .ans.bad { background:#fee2e2; color:#7f1d1d; }
+  .ans.amb { background:#fef3c7; color:#713f12; }
+  .bytes { display:grid; grid-template-columns:repeat(20,minmax(0,1fr)); gap:3px; font-size:13px; margin:2px 0 10px; }
+  @media (max-width:640px){ .bytes { grid-template-columns:repeat(10,minmax(0,1fr)); } }
+  .bytes span { text-align:center; padding:4px 0; border-radius:5px; background:#f1f5f9; }
+  .bytes i { display:block; font-style:normal; font-size:10px; color:#64748b; }
+  .bytes .take { background:#1d4ed8; color:#fff; } .bytes .take i { color:#dbeafe; }
+  .bytes .last { background:#fde68a; }
+  .hero { font-size:20px; margin:0 0 10px; }
+  .hero b { font-size:44px; font-weight:900; letter-spacing:-.01em; }
+  .chart { position:relative; }
+  .chart svg { display:block; max-width:100%; touch-action:pan-y; }
+  .chart text { font-size:11.5px; fill:#64748b; }
+  .tip { position:absolute; pointer-events:none; background:#0f172a; color:#fff; font-size:12.5px; font-weight:700; padding:5px 9px; border-radius:7px; white-space:nowrap; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="kicker">SOLVEFROMZERO &middot; DAY 86</p>
+    <h1>
+      Build an authenticator app and the server that checks it &mdash; and see why
+      "5 wrong codes, then locked for 15 minutes" still gives a patient guesser a 41% chance in a year.
+    </h1>
+    <div class="tabs">
+      <button id="tabLook" class="tab-active" onclick="showTab('look')">Look</button>
+      <button id="tabUnd" onclick="showTab('und')">Understand</button>
+      <button id="tabBuild" onclick="showTab('build')">Build</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="look" class="stack">
+  <div class="grid2">
+    <div class="card">
+      <h2>The phone</h2>
+      <div class="ctl">
+        <select id="preset" aria-label="Load an example"></select>
+        <button id="fresh">New random secret</button>
+      </div>
+      <label class="lbl" for="secretIn">SECRET OR OTPAUTH:// ADDRESS</label>
+      <textarea id="secretIn" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      <div id="secretMsg"></div>
+      <div id="face">
+        <p class="sum" id="who"></p>
+        <div class="code" id="code" aria-label="Current code">&nbsp;</div>
+        <div class="bar2"><i id="barFill"></i></div>
+        <p class="sum" id="left"></p>
+        <div class="ctl" style="margin:10px 0 0">
+          <button id="send" class="main">Send to the server</button>
+          <button id="copy">Copy</button>
+          <button id="nextCount" class="hidden">Next code</button>
+          <span class="sum" id="copied" role="status"></span>
+        </div>
+      </div>
+      <div class="ctl" style="margin:14px 0 0">
+        <label class="note" style="margin:0" for="skew">Phone clock</label>
+        <input type="range" id="skew" min="-120" max="120" step="5" value="0" style="flex:1;min-width:140px" />
+        <span class="sum" id="skewOut" style="min-width:86px"></span>
+      </div>
+      <p class="note"><b>Secrets you type stay in this page.</b> It sends nothing and stores nothing, and its own security policy tells the browser to block every connection. Even so, use an invented secret here, not one that protects a real account. The demo secret is invented: it spells "dev48 demo, not real".</p>
+    </div>
+
+    <div class="card">
+      <h2>The server</h2>
+      <form class="ctl" id="tryForm" autocomplete="off">
+        <label class="note" style="margin:0" for="codeIn">Code</label>
+        <input id="codeIn" type="text" inputmode="numeric" maxlength="12" placeholder="type it here" style="width:132px" />
+        <button type="submit" id="check" class="main">Check</button>
+        <button type="button" id="wrong">Send a wrong one</button>
+      </form>
+      <div id="answer" role="status"></div>
+      <div class="ctl" style="margin:12px 0 0">
+        <label class="sum" for="win">Accept</label>
+        <select id="win"></select>
+      </div>
+      <div class="ctl" style="margin:8px 0 0">
+        <label class="sum" for="rule">Wrong codes</label>
+        <select id="rule"></select>
+        <button id="reset">Reset</button>
+      </div>
+      <div class="tblwrap" style="margin-top:10px"><table class="num slim" id="tSteps"></table></div>
+      <p class="note" id="stepNote">A real server would never show this list. Move the phone's clock and watch its code slide out of the accepted rows.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>What a guesser gets</h2>
+    <p class="sum" style="margin-bottom:12px">
+      This is a calculation, not a record of attacks. The guesser already has the password, never repeats a
+      guess while it could still matter, and nobody steps in.
+    </p>
+    <div class="ctl">
+      <select id="gRule" aria-label="Rule for wrong codes"></select>
+      <span id="gNums" class="ctl" style="margin:0">
+        <input id="gTries" type="number" min="1" max="1000" value="5" aria-label="Wrong codes allowed" /> <span class="sum">wrong, then</span>
+        <input id="gWait" type="number" min="1" max="1440" value="15" aria-label="Minutes locked" /> <span class="sum">minutes</span>
+      </span>
+      <select id="gWin" aria-label="Steps the server accepts"></select>
+      <select id="gDig" aria-label="Digits in a code"><option value="6">6 digits</option><option value="7">7 digits</option><option value="8">8 digits</option></select>
+    </div>
+    <div class="grid2">
+      <div>
+        <p class="hero" id="gHero"></p>
+        <div class="tblwrap"><table class="num slim" id="tGuess"></table></div>
+      </div>
+      <div>
+        <p class="sum" style="font-weight:700">Chance that the guesser is in, by day</p>
+        <div id="chart" class="chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="und" class="stack hidden">
+
+  <div class="card">
+    <h2>Two clocks and one shared secret</h2>
+    <p class="step">STEP 1 &middot; THE IDEA</p>
+    <p>
+      An authenticator app shows a <b>TOTP</b>, a time-based one-time password. When you set it up, the
+      site hands your phone a <b>secret</b>: a row of random bytes. After that day the app and the site never
+      need to talk to each other. Both cut time into steps of 30 seconds, counted from the start of 1970, and mix the
+      number of the current step with the secret. The same secret and the same step give the same six digits
+      on both sides. The code shows that you have the secret, and the secret itself is never sent.
+    </p>
+    <div class="tblwrap"><table class="num" id="tIdea"></table></div>
+    <p class="note">The scheme is <a href="https://www.rfc-editor.org/rfc/rfc6238">RFC 6238</a>, built on <a href="https://www.rfc-editor.org/rfc/rfc4226">RFC 4226</a>. The codes are for the demo secret.</p>
+  </div>
+
+  <div class="card">
+    <h2>A secret you can read out loud</h2>
+    <p class="step">STEP 2 &middot; BASE32</p>
+    <p>
+      The secret is bytes, and bytes are hard to type. <b>Base32</b> writes them with 32 characters, the
+      letters A to Z and the digits 2 to 7, at five bits each. Zero and one are left out because they look
+      like O and I. Five bytes make exactly eight letters. A wrong letter is the worst kind of mistake here:
+      the app would still show codes, and every one of them would be wrong. So this page refuses letters
+      outside the alphabet and impossible lengths, and says where the problem is.
+    </p>
+    <div class="tblwrap"><table class="num" id="tB32"></table></div>
+    <div class="tblwrap"><table class="num" id="tB32err"></table></div>
+    <p class="note">A swapped or mistyped letter that is still in the alphabet cannot be caught. Base32 has no check digit.</p>
+  </div>
+
+  <div class="card">
+    <h2>Mixing the secret with the time</h2>
+    <p class="step">STEP 3 &middot; HASH AND HMAC</p>
+    <p>
+      A <b>hash</b> turns any bytes into a short fingerprint of a fixed size, and nobody knows a practical
+      way back from the fingerprint to the input. <b>HMAC</b> is the standard way to put a key into
+      a hash: it runs the hash twice and mixes the key in differently each time. Here the key is the secret
+      and the message is the step number, written as eight bytes. The usual hash is SHA-1; SHA-256 and
+      SHA-512 are allowed too. SHA-512 needs 88 fixed numbers, and I did not type them in: they are the
+      first bits of the square and cube roots of the first primes, so the page works them out.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tHash"></table></div>
+    <p class="note">The hashes are defined in <a href="https://www.rfc-editor.org/rfc/rfc3174">RFC 3174</a> and <a href="https://www.rfc-editor.org/rfc/rfc6234">RFC 6234</a>, HMAC in <a href="https://www.rfc-editor.org/rfc/rfc2104">RFC 2104</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>From twenty bytes to six digits</h2>
+    <p class="step">STEP 4 &middot; TRUNCATION</p>
+    <p>
+      Nobody wants to type 20 bytes. The last four bits of the HMAC are a number from 0 to 15, and that
+      number says where to start reading. Take four bytes from there and drop the top bit, so that no
+      language can mistake the result for a negative number. What is left is a number below
+      2<sup>31</sup>. Its last six decimal digits are the code. Keep it as text, because about one code in
+      ten starts with a zero.
+    </p>
+    <div class="bytes mono" id="macBytes"></div>
+    <div class="tblwrap"><table class="num slim" id="tTrunc"></table></div>
+    <p class="note">This is the worked example in RFC 4226, section 5.4.</p>
+  </div>
+
+  <div class="card">
+    <h2>The sentence that does not match the table</h2>
+    <p class="step">STEP 5 &middot; THE PUBLISHED TEST VALUES</p>
+    <p>
+      RFC 6238 ends with 18 <b>test vectors</b>: times, and the codes a correct program must show. The text
+      above them gives one secret, the 20 characters <code>12345678901234567890</code>. I ran all 18 with
+      it, and <b data-n="seedOne">6</b> came out right, the SHA-1 ones. The Java program in the same
+      document repeats those characters to 32 bytes for SHA-256 and to 64 for SHA-512, and with those
+      secrets all <b data-n="seedThree">18</b> are right. An <a href="https://errata.rfc-editor.org/search/?rfc_number=6238&amp;presentation=records">official
+      correction</a> (number 2866) has said so since 2011, but the RFC text itself never changes.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tVec"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>What those values cannot tell you</h2>
+    <p class="step">STEP 6 &middot; BUGS THAT PASS</p>
+    <p>
+      Together the two RFCs publish <b data-n="vecs">28</b> codes. I built eight mistakes into the code on purpose and
+      counted how many of the <b data-n="vecs">28</b> still come out right. Six mistakes are caught, one of them by a
+      single value. Two pass every test. Cutting the step number to 32 bits is
+      harmless for a long time: with 30-second steps it first matters in the year
+      <b data-n="year32">6053</b>. Forgetting to hash a secret longer than one block is a real bug, and no
+      published code uses a secret that long. The HMAC tests in RFC 2202 and RFC 4231 do catch it.
+    </p>
+    <div class="tblwrap"><table class="num" id="tBugs"></table></div>
+    <p class="note">Nothing in the 28 touches Base32, the address format, the window or using a code twice. Those need tests of your own.</p>
+  </div>
+
+  <div class="card">
+    <h2>Some codes are a little more likely</h2>
+    <p class="step">STEP 7 &middot; THE REMAINDER</p>
+    <p>
+      There are 2<sup>31</sup> possible numbers and a million codes, and the first does not divide evenly by
+      the second. So the codes 000000 to <b data-n="lastLikely">483647</b> each come from
+      <b data-n="likely">2,148</b> numbers, and the rest from <b data-n="rest">2,147</b>. This is called
+      <b>modulo bias</b>. A guesser who knows it has a chance of 1 in <b data-n="oneIn">999,760</b> per guess
+      instead of 1 in 1,000,000, which changes nothing. With more digits the gap grows, because fewer numbers
+      share each code. Ten digits would be a trap: the number never passes 2,147,483,647, so
+      <b data-n="tenDead">78.5%</b> of all ten-digit codes could never appear.
+    </p>
+    <div class="tblwrap"><table class="num" id="tBias"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Clocks disagree, so the server looks left and right</h2>
+    <p class="step">STEP 8 &middot; THE WINDOW</p>
+    <p>
+      Your phone may be a few seconds off, and you need time to type. A strict server that only accepts the
+      current step would refuse many good codes. So servers also try the steps next to it, and the set of
+      steps they accept is the <b>window</b>. The RFC recommends allowing at most one step for the delay.
+      The two sides of the window do different jobs: an older step forgives slow typing and a slow phone, a
+      later step only helps a phone whose clock is fast. Every extra step also gives a guesser one more code
+      that counts as right.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tAcc"></table></div>
+    <p class="note">The share of good codes that are accepted, averaged over the moment within the step. RFC 6238 says that two steps back allow "around 89 seconds". The same formula gives <span data-n="at89">3.3%</span> at 89 seconds and <span data-n="at90">0%</span> at 90.</p>
+  </div>
+
+  <div class="card">
+    <h2>A right code is right once</h2>
+    <p class="step">STEP 9 &middot; USING A CODE TWICE</p>
+    <p>
+      With one step on either side, a code is good for 90 seconds. Somebody who sees you type it could use it again in that
+      time, so the RFC says the server must not accept the same code a second time. It is tempting to store the last
+      code and compare. That fails as soon as two codes have been used, because the older one may still be
+      inside the window. Store the <b>step number</b> of the newest accepted code instead, and refuse that
+      step and everything before it.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tOnce"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>A lock that opens again is only a speed limit</h2>
+    <p class="step">STEP 10 &middot; COUNTING WRONG CODES</p>
+    <p>
+      With one step on either side, three codes out of a million are right at any moment, so the number of
+      guesses decides everything.
+      "5 wrong codes, then locked for 15 minutes" sounds strict, but it allows <b data-n="perDay">480</b> guesses
+      a day, every day. Over a year that is a <b data-n="lockYear">40.9%</b> chance, and
+      <b data-n="lockYear0">16.1%</b> if the server accepts the current step only. Waiting 5 seconds longer
+      after every wrong code, the example in RFC 4226, brings the year down to <b data-n="growYear">1.06%</b>.
+      NIST's rule for US government systems is a hard limit of 100 wrong codes in a row, which gives
+      <b data-n="capYear">0.03%</b>. But "in a row" matters. If the owner logs in once a day and that clears
+      the count, the guesser starts afresh every day, and those two years go up to
+      <b data-n="growReset">18.4%</b> and <b data-n="resetYear">10.3%</b>.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tRules"><tr><td class="l">Calculating.</td></tr></table></div>
+    <p class="note">Calculated, with the assumptions listed in the Look tab. In real life the 15 minute rule is noisy: the owner would be locked out nearly all the time and would probably ask why. With the limit of 100, the guesser can stop at 99, and unless the server sends a warning the owner notices nothing. The limit also counts per account. A guesser with the passwords of 1,000 accounts gets into <span data-n="perThousand">1.4</span> of them a day on average under the 15 minute rule.
+      Sources: the first two rows are what the setup program of <a href="https://github.com/google/google-authenticator-libpam">google-authenticator-libpam</a> offers, the waiting rule is in RFC 4226 section 7.3, the limit of 100 in <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST SP 800-63B</a> section 3.2.2. The 5 and 15 are my own example.</p>
+    <h3>It has happened</h3>
+    <p>
+      In 2024 <a href="https://www.oasis.security/blog/oasis-security-research-team-discovers-microsoft-azure-mfa-bypass">Oasis Security</a>
+      reported that Microsoft's sign-in took a code for about 3 minutes and let them open many sessions at
+      once. They put their chance at 3% for each round and at more than half after 24 rounds, about 70 minutes.
+      The sum is right: 1 &minus; 0.97<sup>24</sup> is <b data-n="oasis">51.9%</b>. Microsoft fixed it.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Four seconds left. Type or wait?</h2>
+    <p class="step">STEP 11 &middot; THE CODE THAT RUNS OUT</p>
+    <p>
+      Say it takes you 10 seconds to read and type a code, and the server accepts only the current step. You
+      look at the phone at a random moment, so the code changes under you <b data-n="late10">33.3%</b> of the
+      time and you have to start again. Over many logins, <b data-n="lost10">25.0%</b> of your typing is
+      thrown away. Waiting for a fresh code whenever fewer than 10 seconds are left costs half as much:
+      <b data-n="wait10">1.7</b> seconds per login on average against <b data-n="retype10">3.3</b>.
+      If the server also accepts the step before, nothing is lost at all up to 30 seconds. That one older
+      step is the useful part of the window.
+    </p>
+    <div class="tblwrap"><table class="num wide" id="tType"></table></div>
+    <p class="note">The typing times are examples, not measurements of people. Type a code into the server box on the Look tab to get your own.</p>
+  </div>
+
+  <div class="card">
+    <h2>What this page leaves out</h2>
+    <p style="margin:0">
+      It does not read QR codes, move accounts between phones or keep them when you close the tab. The server
+      half runs in your browser and holds the secret in plain sight, which a real one must not do. And no
+      rule on this page stops a fake login page: if you type a good code there, the person behind it can use
+      it on the real site while it is still valid.
+    </p>
+  </div>
+
+</section>
+
+<section id="build" class="stack hidden">
+  <div class="card">
+    <h2>Letters to bytes</h2>
+    <p class="step">STEP 1 &middot; BASE32DECODE</p>
+    <p>
+      Only plain a to z are turned into capitals. JavaScript's <code>toUpperCase</code> would also turn the
+      dotless <code>&#305;</code> and the old long <code>&#383;</code> into I and S, and quietly accept a letter that
+      is not in the alphabet.
+    </p>
+    <pre data-fn="base32Decode"></pre>
+  </div>
+  <div class="card">
+    <h2>SHA-1</h2>
+    <p class="step">STEP 2 &middot; PAD AND SHA1</p>
+    <p>
+      Eighty rounds over five 32-bit numbers. The <code>| 0</code> keeps every sum at 32 bits. SHA-1 is no
+      longer trusted for signatures, because two inputs with the same fingerprint have been made. That attack does
+      not recover a key from an HMAC, and nearly every site still uses SHA-1 for these codes.
+    </p>
+    <pre data-fn="pad"></pre>
+    <pre data-fn="sha1" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>SHA-256 and SHA-512 in one function</h2>
+    <p class="step">STEP 3 &middot; SHA2</p>
+    <p>
+      The two differ in word size, number of rounds and how far they rotate. <code>BigInt</code> makes one
+      function enough. It is slow next to the browser's own, and fast enough for a code every 30 seconds.
+      <code>rootBits</code> finds the constants by halving an interval until only whole bits are left.
+    </p>
+    <pre data-fn="rootBits"></pre>
+    <pre data-fn="sha2" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>HMAC</h2>
+    <p class="step">STEP 4 &middot; HMAC</p>
+    <p>
+      The line with <code>key.length &gt; block</code> is the one that no TOTP test value reaches.
+    </p>
+    <pre data-fn="hmac"></pre>
+  </div>
+  <div class="card">
+    <h2>The code</h2>
+    <p class="step">STEP 5 &middot; TRUNCATE AND TOTP</p>
+    <p>
+      <code>mac.length - 1</code>, not 19. The fixed 19 from the SHA-1 example works until somebody uses
+      SHA-256. <code>totp</code> gets the time as an argument, so a test can ask for the year 2603.
+    </p>
+    <pre data-fn="counterBytes"></pre>
+    <pre data-fn="truncate" style="margin-top:8px"></pre>
+    <pre data-fn="totp" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>The address in the QR code</h2>
+    <p class="step">STEP 6 &middot; PARSEURI</p>
+    <p>
+      A QR code for an authenticator holds a line of text that starts with <code>otpauth://</code>. The
+      format comes from a <a href="https://github.com/google/google-authenticator/wiki/Key-Uri-Format">Google Authenticator wiki page</a>,
+      which also warns that the app ignores some of the settings. That is why this function leaves a note when an
+      account does not use the usual ones.
+    </p>
+    <pre data-fn="parseUri"></pre>
+  </div>
+  <div class="card">
+    <h2>One attempt at the server</h2>
+    <p class="step">STEP 7 &middot; SUBMIT</p>
+    <p>
+      State in, state out. The loop looks at every step in the window even after a match. Something that is not
+      six digits is turned away without costing a try. A code that was already used counts as a wrong one.
+    </p>
+    <pre data-fn="submit"></pre>
+  </div>
+  <div class="card">
+    <h2>The guesser's odds</h2>
+    <p class="step">STEP 8 &middot; ATTACK AND RISK</p>
+    <p>
+      <code>attack</code> lists the moments when a rule lets someone guess. <code>risk</code> counts how many
+      different guesses meet the code of each step and multiplies the chances of missing. For a single burst
+      this is the same formula as Proposition 1 in RFC 4226.
+    </p>
+    <pre data-fn="attack"></pre>
+    <pre data-fn="risk" style="margin-top:8px"></pre>
+  </div>
+  <div class="card">
+    <h2>Self-check</h2>
+    <p class="step">STEP 9 &middot; RUNNING NOW, IN YOUR BROWSER</p>
+    <p class="note" style="margin:0 0 10px">
+      The same engine as the tool above, checked against the values printed in the RFCs, the browser's own
+      HMAC, and a small world where every possible set of codes can be tried.
+    </p>
+    <div id="selftest"><p class="note">Checks are running.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p style="margin:0 0 8px">SolveFromZero &middot; Day 86 &middot; TOTP authenticator and verifier.
+    Specifications: <a href="https://www.rfc-editor.org/rfc/rfc6238">RFC 6238 (TOTP)</a>,
+    <a href="https://www.rfc-editor.org/rfc/rfc4226">RFC 4226 (HOTP)</a>,
+    <a href="https://www.rfc-editor.org/rfc/rfc4648">RFC 4648 (Base32)</a>.
+    Test values also from <a href="https://www.rfc-editor.org/rfc/rfc2202">RFC 2202</a> and <a href="https://www.rfc-editor.org/rfc/rfc4231">RFC 4231</a>.</p>
+  <p style="margin:0">All secrets on this page are invented or printed in an RFC. Nothing you type leaves it.</p>
+</footer>
+</div>
+
+<script>
+// ===== ENGINE:BEGIN =====
+// ======================================================================
+// Time-based one-time passwords, written from the RFCs: Base32 (4648),
+// SHA-1, SHA-256 and SHA-512 (3174, 6234), HMAC (2104), HOTP (4226) and
+// TOTP (6238), then the server that checks a code and the odds of a guesser.
+//
+// The engine never reads a clock. Every function that needs the time takes
+// it as an argument, in seconds since 1970, so a test can ask about 2005.
+// ======================================================================
+const ENGINE = (() => {
+
+  const fail = (code, text, at) => { throw Object.assign(new Error(text), { code, at }); };
+
+  // ---------------------------------------------------------------- Base32
+  const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+  // Five bits per letter, highest bit first. Spaces and hyphens are skipped
+  // because secrets are printed in groups. Anything else outside the alphabet
+  // is an error with a position: a wrong secret gives wrong codes, silently.
+  function base32Decode(text) {
+    const bytes = [];
+    let buffer = 0, bits = 0, letters = 0, padded = false;
+    for (let i = 0; i < text.length; i++) {
+      let c = text[i];
+      if (/[\s-]/.test(c)) continue;
+      if (c === "=") { padded = true; continue; }
+      if (padded) fail("AFTER_PADDING", "there is more text after the = signs", i);
+      if (c >= "a" && c <= "z") c = c.toUpperCase();
+      const value = B32.indexOf(c);
+      if (value < 0) fail("NOT_BASE32", "'" + text[i] + "' is not one of the 32 letters (A to Z and 2 to 7)", i);
+      buffer = (buffer << 5 | value) & 4095;
+      bits += 5; letters += 1;
+      if (bits >= 8) { bits -= 8; bytes.push(buffer >> bits & 255); }
+    }
+    if (bits >= 5) fail("LENGTH", letters + " letters cannot be a whole number of bytes, so a letter is missing or extra", text.length);
+    return { bytes: Uint8Array.from(bytes), letters, spare: buffer & (1 << bits) - 1 };
+  }
+
+  function base32Encode(bytes) {
+    let out = "", buffer = 0, bits = 0;
+    for (const b of bytes) {
+      buffer = (buffer << 8 | b) & 4095; bits += 8;
+      while (bits >= 5) { bits -= 5; out += B32[buffer >> bits & 31]; }
+    }
+    return bits ? out + B32[buffer << 5 - bits & 31] : out;
+  }
+
+  // ---------------------------------------------------------------- hashes
+  // All three hashes pad the same way: one bit, zeros, then the length in bits.
+  function pad(msg, block) {
+    const room = block / 8;                              // 8 bytes for the length, or 16 in SHA-512
+    const out = new Uint8Array(Math.ceil((msg.length + 1 + room) / block) * block);
+    out.set(msg);
+    out[msg.length] = 128;
+    for (let i = out.length - 1, bits = msg.length * 8; bits > 0; i--, bits = Math.floor(bits / 256)) out[i] = bits % 256;
+    return out;
+  }
+
+  function sha1(msg) {
+    const data = new DataView(pad(msg, 64).buffer), w = new Int32Array(80);
+    const rotl = (x, n) => x << n | x >>> 32 - n;
+    const h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+    for (let at = 0; at < data.byteLength; at += 64) {
+      for (let t = 0; t < 16; t++) w[t] = data.getInt32(at + t * 4);
+      for (let t = 16; t < 80; t++) w[t] = rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);
+      let [a, b, c, d, e] = h;
+      for (let t = 0; t < 80; t++) {
+        const f = t < 20 ? (b & c | ~b & d) + 0x5a827999
+                : t < 40 ? (b ^ c ^ d) + 0x6ed9eba1
+                : t < 60 ? (b & c | b & d | c & d) + 0x8f1bbcdc
+                :          (b ^ c ^ d) + 0xca62c1d6;
+        const next = rotl(a, 5) + f + e + w[t] | 0;
+        e = d; d = c; c = rotl(b, 30); b = a; a = next;
+      }
+      [a, b, c, d, e].forEach((x, i) => { h[i] = h[i] + x | 0; });
+    }
+    const out = new DataView(new ArrayBuffer(20));
+    h.forEach((x, i) => out.setInt32(i * 4, x));
+    return new Uint8Array(out.buffer);
+  }
+
+  // SHA-2 needs 88 constants of 64 bits. They are the fractional parts of the
+  // square and cube roots of the first primes, so they can be worked out here
+  // instead of typed in. SHA-256 uses the first 32 bits of the same numbers.
+  const PRIMES = [];
+  for (let n = 2; PRIMES.length < 80; n++) if (PRIMES.every((p) => n % p)) PRIMES.push(n);
+  function rootBits(n, power) {                          // first 64 bits after the point
+    const k = BigInt(power), target = BigInt(n) << 64n * k;
+    let low = 0n, high = 1n << 70n;
+    while (high - low > 1n) { const mid = low + high >> 1n; if (mid ** k <= target) low = mid; else high = mid; }
+    return BigInt.asUintN(64, low);
+  }
+  const SQUARE = PRIMES.slice(0, 8).map((p) => rootBits(p, 2)), CUBE = PRIMES.map((p) => rootBits(p, 3));
+  const SHA2 = {
+    256: { word: 32, rounds: 64, big0: [2, 13, 22], big1: [6, 11, 25], small0: [7, 18, 3], small1: [17, 19, 10] },
+    512: { word: 64, rounds: 80, big0: [28, 34, 39], big1: [14, 18, 41], small0: [1, 8, 7], small1: [19, 61, 6] }
+  };
+
+  function sha2(size, msg) {
+    const { word, rounds, ...turn } = SHA2[size], W = BigInt(word), cut = (x) => BigInt.asUintN(word, x);
+    const rotr = (x, n) => x >> BigInt(n) | x << W - BigInt(n);
+    const big = (x, [p, q, r]) => cut(rotr(x, p) ^ rotr(x, q) ^ rotr(x, r));
+    const small = (x, [p, q, r]) => cut(rotr(x, p) ^ rotr(x, q) ^ x >> BigInt(r));
+    const data = pad(msg, word * 2), w = [];
+    let h = SQUARE.map((x) => x >> 64n - W);
+    for (let at = 0; at < data.length; at += word * 2) {
+      for (let t = 0; t < 16; t++) { w[t] = 0n; for (let i = 0; i < word / 8; i++) w[t] = w[t] << 8n | BigInt(data[at + t * word / 8 + i]); }
+      for (let t = 16; t < rounds; t++) w[t] = cut(small(w[t - 2], turn.small1) + w[t - 7] + small(w[t - 15], turn.small0) + w[t - 16]);
+      let [a, b, c, d, e, f, g, k] = h;
+      for (let t = 0; t < rounds; t++) {
+        const t1 = k + big(e, turn.big1) + (e & f ^ cut(~e) & g) + (CUBE[t] >> 64n - W) + w[t];
+        const t2 = big(a, turn.big0) + (a & b ^ a & c ^ b & c);
+        k = g; g = f; f = e; e = cut(d + t1); d = c; c = b; b = a; a = cut(t1 + t2);
+      }
+      h = [a, b, c, d, e, f, g, k].map((x, i) => cut(x + h[i]));
+    }
+    return Uint8Array.from(h.flatMap((x) => Array.from({ length: word / 8 }, (_, i) => Number(x >> BigInt(word - 8 - i * 8) & 255n))));
+  }
+
+  // ------------------------------------------------------------------ HMAC
+  const HASH = {
+    SHA1: { block: 64, bytes: 20, run: sha1 },
+    SHA256: { block: 64, bytes: 32, run: (m) => sha2(256, m) },
+    SHA512: { block: 128, bytes: 64, run: (m) => sha2(512, m) }
+  };
+
+  // Hash twice, with the key mixed in differently each time.
+  function hmac(alg, key, msg) {
+    const { block, run } = HASH[alg], k = new Uint8Array(block);
+    k.set(key.length > block ? run(key) : key);          // a key longer than one block is hashed first
+    const pass = (mask, data) => {
+      const all = new Uint8Array(block + data.length);
+      all.set(k.map((b) => b ^ mask)); all.set(data, block);
+      return run(all);
+    };
+    return pass(0x5c, pass(0x36, msg));
+  }
+
+  // ---------------------------------------------------------- HOTP and TOTP
+  function counterBytes(n) {                             // eight bytes, highest first
+    const out = new Uint8Array(8);
+    for (let i = 7; i >= 0; i--) { out[i] = n % 256; n = Math.floor(n / 256); }
+    return out;
+  }
+
+  // The last four bits of the HMAC say where to read four bytes. The top bit
+  // is dropped, and the code is a string: one in ten codes starts with a zero.
+  function truncate(mac, digits) {
+    const offset = mac[mac.length - 1] & 15;
+    const number = (mac[offset] & 127) * 16777216 + mac[offset + 1] * 65536 + mac[offset + 2] * 256 + mac[offset + 3];
+    return { offset, number, code: String(number % 10 ** digits).padStart(digits, "0") };
+  }
+
+  function hotp(key, counter, alg = "SHA1", digits = 6) {
+    return truncate(hmac(alg, key, counterBytes(counter)), digits).code;
+  }
+
+  const stepAt = (now, period) => Math.floor(now / period);
+
+  function totp({ key, alg = "SHA1", digits = 6, period = 30 }, now) {
+    const step = stepAt(now, period);
+    return { step, code: hotp(key, step, alg, digits), left: (step + 1) * period - now };
+  }
+
+  // ------------------------------------------------ otpauth:// or a bare secret
+  function parseUri(text) {
+    const s = text.trim(), notes = [], seen = new Map();
+    const a = { type: "totp", issuer: "", account: "", key: null, alg: "SHA1", digits: 6, period: 30, counter: 0, notes };
+    let secret = s, shift = text.length - text.trimStart().length;
+    if (!s) fail("EMPTY", "paste a secret or an otpauth:// address");
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s)) {
+      const m = /^otpauth:\/\/([^/?#]*)(?:\/([^?#]*))?(?:\?([^#]*))?/i.exec(s);
+      if (!m) fail("SCHEME", "this address does not start with otpauth://", 0);
+      const plain = (x) => { try { return decodeURIComponent(x); } catch (e) { return fail("ESCAPE", "'" + x + "' has a broken % code in it"); } };
+      a.type = m[1].toLowerCase();
+      if (a.type !== "totp" && a.type !== "hotp") fail("TYPE", "the type is '" + m[1] + "', and only totp and hotp exist");
+      const label = plain(m[2] || ""), colon = label.indexOf(":");
+      a.issuer = colon < 0 ? "" : label.slice(0, colon).trim();
+      a.account = label.slice(colon + 1).trim();
+      for (const part of (m[3] || "").split("&").filter(Boolean)) {
+        const eq = part.indexOf("="), name = plain(eq < 0 ? part : part.slice(0, eq)).toLowerCase();
+        if (seen.has(name)) fail("TWICE", "'" + name + "' is in the address twice");
+        seen.set(name, plain(eq < 0 ? "" : part.slice(eq + 1)));
+      }
+      const whole = (name, low, high) => {
+        const v = seen.get(name);
+        if (!/^\d{1,15}$/.test(v) || +v < low || +v > high) fail("RANGE", name + " is '" + v + "', and it must be a whole number from " + low + " to " + high);
+        return +v;
+      };
+      if (!seen.get("secret")) fail("NO_SECRET", "the address has no secret in it");
+      secret = seen.get("secret"); shift = 0;
+      if (seen.has("issuer")) {
+        if (a.issuer && a.issuer !== seen.get("issuer")) notes.push("The address names two issuers, '" + a.issuer + "' and '" + seen.get("issuer") + "'. They should be the same.");
+        a.issuer = seen.get("issuer") || a.issuer;
+      }
+      if (seen.has("algorithm")) {
+        a.alg = seen.get("algorithm").toUpperCase().replace("-", "");
+        if (!HASH[a.alg]) fail("ALGORITHM", "the algorithm is '" + seen.get("algorithm") + "', and only SHA1, SHA256 and SHA512 are defined");
+      }
+      if (seen.has("digits")) a.digits = whole("digits", 6, 8);
+      if (seen.has("period")) a.period = whole("period", 1, 86400);
+      if (a.type === "hotp") { if (!seen.has("counter")) fail("NO_COUNTER", "an hotp address needs a counter"); a.counter = whole("counter", 0, 2 ** 48); }
+      if (a.alg !== "SHA1" || a.digits !== 6 || a.period !== 30) notes.push("This account does not use the usual SHA1, 6 digits and 30 seconds. An app that ignores those settings shows other codes.");
+    }
+    let d;
+    try { d = base32Decode(secret); }
+    catch (e) { fail(e.code, "the secret is not valid Base32: " + e.message + (e.at < secret.length ? ", at character " + (e.at + 1) : ""), e.at + shift); }
+    if (!d.bytes.length) fail("NO_SECRET", "the secret is empty");
+    if (d.spare) notes.push("The last letter of the secret has bits left over that should be zero. It may have been cut off.");
+    if (d.bytes.length < 16) notes.push("This secret has " + d.bytes.length * 8 + " bits. RFC 4226 asks for at least 128 and recommends 160.");
+    return Object.assign(a, { key: d.bytes, secret: base32Encode(d.bytes) });
+  }
+
+  // ---------------------------------------------------------------- server
+  // What a server remembers about one account. `last` is the newest step that
+  // was accepted, which is what makes a code work only once.
+  const newServer = () => ({ fails: 0, until: 0, off: false, last: -1 });
+
+  // One attempt at time `now`. It returns the answer and the next state.
+  function submit(server, account, rule, typed, now) {
+    const s = { ...server }, code = typed.replace(/[\s-]/g, ""), here = stepAt(now, account.period);
+    if (s.off) return { ok: false, reason: "off", server: s };
+    if (now < s.until) return { ok: false, reason: "locked", server: s };
+    if (code.length !== account.digits || /\D/.test(code)) return { ok: false, reason: "format", server: s };
+    let match = null, used = false;
+    for (let d = -rule.back; d <= rule.ahead; d++) {     // always looks at every step, match or not
+      if (here + d < 0 || hotp(account.key, here + d, account.alg, account.digits) !== code) continue;
+      if (here + d <= s.last) used = true;
+      else if (match === null || Math.abs(d) < Math.abs(match)) match = d;
+    }
+    if (match !== null) return { ok: true, reason: "ok", drift: match, server: { ...s, last: here + match, fails: 0 } };
+    s.fails += 1;
+    if (rule.cap) s.off = s.fails >= rule.cap;
+    else if (rule.grow) s.until = now + rule.grow * s.fails;
+    else if (s.fails >= rule.tries) { s.until = now + rule.wait; s.fails = 0; }
+    return { ok: false, reason: used ? "used" : "wrong", server: s };
+  }
+
+  // ------------------------------------------------------------ what a code is worth
+  // 2^31 numbers fall on 10^digits codes. They do not divide evenly, so the
+  // first `extra` codes each get one number more than the others.
+  function spread(digits) {
+    const codes = 10 ** digits, each = Math.floor(2147483648 / codes), extra = 2147483648 % codes;
+    return { codes, each, extra, best: (extra ? each + 1 : each) / 2147483648 };
+  }
+
+  // The chance that one code is among a guesser's n favourites.
+  function hit(n, digits) {
+    const { codes, each, extra } = spread(digits), k = Math.min(n, codes);
+    return (k * each + Math.min(k, extra)) / 2147483648;
+  }
+
+  // Every moment at which a rule lets a guesser guess: visit(seconds, number of guesses).
+  // `reset` is how often the owner logs in, if that sets the count back to zero.
+  function attack(rule, seconds, visit) {
+    if (rule.tries) for (let t = 0; t < seconds; t += rule.wait) visit(t, rule.tries);
+    else for (let from = 0, every = rule.reset || seconds; from < seconds; from += every) {     // the count starts again here
+      if (rule.cap) visit(from, rule.reset ? rule.cap - 1 : rule.cap);
+      else for (let t = from, n = 1; t < Math.min(from + every, seconds); t += rule.grow * n, n++) visit(t, 1);
+    }
+  }
+
+  // The chance that a guesser is in after each day. The code of one step is
+  // compared with every guess made during `size` steps of the server's clock.
+  // So keep a sum of the guesses in the last `size` steps, and each time the
+  // clock moves on, multiply by the chance that all of them missed.
+  function risk(rule, { period = 30, digits = 6, back = 1, ahead = 1 } = {}, days = 365) {
+    const size = back + ahead + 1, made = new Array(size).fill(0), chance = [0], known = [];
+    const miss = (n) => known[n] === undefined ? known[n] = 1 - hit(n, digits) : known[n];
+    let missed = 1, sum = 0, last = 0, guesses = 0;
+    const soFar = () => { let m = missed, s = sum; for (let i = 1; s > 0; i++) { m *= miss(s); s -= made[(last + i) % size]; } return 1 - m; };
+    attack(rule, days * 86400, (t, n) => {
+      while (chance.length <= Math.floor(t / 86400)) chance.push(soFar());
+      const here = stepAt(t, period);
+      for (; last < here && sum > 0; last++) {
+        const oldest = (last + 1) % size;
+        missed *= miss(sum); sum -= made[oldest]; made[oldest] = 0;
+      }
+      last = here; made[here % size] += n; sum += n; guesses += n;
+    });
+    while (chance.length <= days) chance.push(soFar());
+    return { chance, guesses };
+  }
+
+  // The chance that a good code is accepted when it reaches the server `lag`
+  // seconds behind the phone's clock. Negative means the phone is ahead.
+  function accepted(lag, { period = 30, back = 1, ahead = 1 } = {}) {
+    const whole = Math.floor(lag / period), part = lag / period - whole;
+    const ok = (k) => k <= back && -k <= ahead ? 1 : 0;
+    return (1 - part) * ok(whole) + part * ok(whole + 1);
+  }
+
+  // Typing a code takes `seconds`, and a server with no window wants it before
+  // the code changes. Count in twentieths of a second and start halfway between
+  // tenths: for whole tenths this is the exact average, not a sample.
+  function typing(seconds, period = 30) {
+    const X = period * 20, d = Math.round(seconds * 10) * 2;
+    if (d <= 0 || d >= X) return null;
+    let n = 0, late = 0, tries = 0, wait = 0;
+    for (let start = 1; start < X; start += 2) {
+      let from = start, k = 1;
+      while (Math.floor(from / X) !== Math.floor((from + d) / X)) { from += d; k += 1; }
+      n += 1; tries += k;
+      if (k > 1) { late += 1; wait += X - start; }
+    }
+    return { late: late / n, lost: 1 - n / tries, retype: (tries / n - 1) * seconds, wait: wait / n / 20 };
+  }
+
+  function prng(seed) {                                  // mulberry32, for the self-check only
+    let a = seed >>> 0;
+    return () => { a = a + 0x6D2B79F5 >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+
+  return { base32Decode, base32Encode, pad, sha1, sha2, rootBits, HASH, hmac, counterBytes, truncate, hotp, stepAt, totp, parseUri, newServer, submit, spread, hit, attack, risk, accepted, typing, prng };
+})();
+// ===== ENGINE:END =====
+</script>
+
+<script>
+// ===== DATA:BEGIN =====
+// Printed in RFC 4226 appendix D (secret "12345678901234567890", 6 digits).
+const HOTP_VECTORS = ["755224", "287082", "359152", "969429", "338314", "254676", "287922", "162583", "399871", "520489"];
+const HOTP_MACS = ["cc93cf18508d94934c64b65d8ba7667fb7cde4b0", "75a48a19d4cbe100644e8ac1397eea747a2d33ab", "0bacb7fa082fef30782211938bc1c5e70416ff44", "66c28227d03a2d5529262ff016a1e6ef76557ece", "a904c900a64b35909874b33e61c5938a8e15ed1c", "a37e783d7b7233c083d4f62926c7a25f238d0316", "bc9cd28561042c83f219324d3c607256c03272ae", "a4fb960c0bc06e1eabb804e5b397cdc4b45596fa", "1b3c89f65e6c9e883012052823443f048b4332db", "1637409809a679dc698207310c8c7fc07290d9e5"];
+// Printed in RFC 6238 appendix B: seconds, then the 8-digit codes for SHA-1, SHA-256 and SHA-512.
+const TOTP_VECTORS = [
+  [59, "94287082", "46119246", "90693936"],
+  [1111111109, "07081804", "68084774", "25091201"],
+  [1111111111, "14050471", "67062674", "99943326"],
+  [1234567890, "89005924", "91819424", "93441116"],
+  [2000000000, "69279037", "90698825", "38618901"],
+  [20000000000, "65353130", "77737706", "47863826"]
+];
+// RFC 4226 section 5.4: one HMAC, worked through to the code 872921.
+const MAC_EXAMPLE = "1f8698690e02ca16618550ef7f19da8e945b555a";
+// RFC 2202 (SHA-1) and RFC 4231 (SHA-256, SHA-512): key, message, results. Case 5 of RFC 4231 prints 16 bytes.
+const HMAC_VECTORS = [
+  ["0b*20", "Hi There", "b617318655057264e28bc0b6fb378c8ef146be00", "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7", "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"],
+  ["Jefe", "what do ya want for nothing?", "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79", "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737"],
+  ["aa*20", "dd*50", "125d7342b9ac11cd91a39af48aa17b4f63f175d3", "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe", "fa73b0089d56a284efb0f0756c890be9b1b5dbdd8ee81a3655f83e33b2279d39bf3e848279a722c806b485a47e67c807b946a337bee8942674278859e13292fb"],
+  ["0102030405060708090a0b0c0d0e0f10111213141516171819*1", "cd*50", "4c9007f4026250c6bc8414f9bf50c86c2d7235da", "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b", "b0ba465637458c6990e5a8c5f61d4af7e576d97ff94b872de76f8050361ee3dba91ca5c11aa25eb4d679275cc5788063a5f19741120c4f2de2adebeb10a298dd"],
+  ["0c*20", "Test With Truncation", "4c1a03424b55e07fe7f27be1d58bb9324a9a5a04", "a3b6167473100ee06e0c796c2955552b", "415fad6271580a531d4179bc891d87a6"],
+  ["aa*80", "Test Using Larger Than Block-Size Key - Hash Key First", "aa4ae5e15272d00e95705637ce8a3b55ed402112", null, null],
+  ["aa*131", "Test Using Larger Than Block-Size Key - Hash Key First", null, "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54", "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598"],
+  ["aa*131", "This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm.", null, "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2", "e37b6a775dc87dbaa4dfa9f96e5e3ffddebd71f8867289865df5a32d20cdc944b6022cac3c4982b10d5eeb55c3e4de15134676fb6de0446065c97440fa8c6a58"]
+];
+// Invented for this page.
+const DEMO_TEXT = "dev48 demo, not real";
+// ===== DATA:END =====
+
+const E = ENGINE, el = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const code = (s) => "<code>" + esc(s) + "</code>";
+const comma = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const ascii = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (s) => Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16));
+const many = (n, w) => comma(n) + " " + w + (n === 1 ? "" : "s");
+const group = (c) => c.slice(0, c.length >> 1) + " " + c.slice(c.length >> 1);
+const pause = () => new Promise((r) => setTimeout(r));
+const rep = (n) => ascii("1234567890".repeat(7).slice(0, n));
+const ALGS = ["SHA1", "SHA256", "SHA512"], NAME = { SHA1: "SHA-1", SHA256: "SHA-256", SHA512: "SHA-512" };
+const pill = (kind, text) => '<span class="pill ' + kind + '">' + text + "</span>";
+
+// A chance as a percentage with as many digits as it deserves.
+function pct(x) {
+  if (x > 0.9995 && x < 1) return "over 99.9%";
+  const p = x * 100;
+  return (x === 0 ? "0" : p >= 99.95 ? "100" : p >= 10 ? p.toFixed(1) : p >= 1 ? p.toFixed(2) : p.toFixed(1 - Math.floor(Math.log10(p)))) + "%";
+}
+
+function table(id, head, rows) {
+  const cell = (t, h, c) => "<" + t + (h && h.l !== undefined ? ' class="l"' : "") + ">" + c + "</" + t + ">";
+  el(id).innerHTML = "<tr>" + head.map((h) => cell("th", h, h.l !== undefined ? h.l : h)).join("") + "</tr>" +
+    rows.map((r) => { const c = r.cells || r; return '<tr class="' + (r.cls || "") + '">' + c.map((x, i) => cell("td", head[i], x)).join("") + "</tr>"; }).join("");
+}
+
+function showTab(t) {
+  for (const [name, btn] of [["look", "tabLook"], ["und", "tabUnd"], ["build", "tabBuild"]]) {
+    el(name).classList.toggle("hidden", name !== t); el(btn).classList.toggle("tab-active", name === t);
+  }
+  window.scrollTo(0, 0);
+  if (t === "look") drawChart();
+}
+
+// ------------------------------------------------------------------ the tool
+const demoSecret = E.base32Encode(ascii(DEMO_TEXT));
+const uri = (label, secret, more = "") => "otpauth://totp/" + label + "?secret=" + secret + more;
+const DEMO = uri("Example%20Shop:asha@example.com", demoSecret, "&issuer=Example%20Shop");
+const PRESETS = [
+  ["Example: an otpauth:// address", DEMO],
+  ["Just a secret, in groups of four", demoSecret.toLowerCase().replace(/(....)(?=.)/g, "$1 ")],
+  ["SHA-256, 8 digits, 60 seconds", uri("Example%20Bank:asha", E.base32Encode(ascii(DEMO_TEXT + " at all, ok?")), "&issuer=Example%20Bank&algorithm=SHA256&digits=8&period=60")],
+  ["The test secret in RFC 6238", E.base32Encode(rep(20))],
+  ["A code that counts (hotp)", "otpauth://hotp/Example%20Token:asha?secret=" + E.base32Encode(rep(20)) + "&issuer=Example%20Token&counter=0"],
+  ["A secret with a zero in it", demoSecret.slice(0, 9) + "0" + demoSecret.slice(10)]
+];
+const WINDOWS = [
+  { name: "this step only", back: 0, ahead: 0 },
+  { name: "this step and the one before", back: 1, ahead: 0 },
+  { name: "one step either side", back: 1, ahead: 1 },
+  { name: "two steps either side", back: 2, ahead: 2 },
+  { name: "eight steps either side", back: 8, ahead: 8 }
+];
+const RULES = [
+  { name: "5 wrong, then locked for 15 minutes", tries: 5, wait: 900 },
+  { name: "wait 5 seconds longer after each", grow: 5 },
+  { name: "100 wrong in a row, then off", cap: 100 },
+  { name: "3 tries every 30 seconds", tries: 3, wait: 30 }
+];
+const S = { account: null, server: E.newServer(), count: 0, typedAt: 0, shown: "" };
+const nowServer = () => Date.now() / 1000, nowPhone = () => nowServer() + Number(el("skew").value);
+const ruleNow = () => Object.assign({}, RULES[el("rule").value], WINDOWS[el("win").value]);
+const phoneCode = () => S.account.type === "hotp" ? { code: E.hotp(S.account.key, S.count, S.account.alg, S.account.digits), step: S.count } : E.totp(S.account, nowPhone());
+const options = (id, list, chosen) => { el(id).innerHTML = list.map((x, i) => '<option value="' + i + '"' + (i === chosen ? " selected" : "") + ">" + esc(x) + "</option>").join(""); };
+
+function readSecret() {
+  let html = "";
+  S.account = null;
+  try {
+    S.account = E.parseUri(el("secretIn").value);
+    S.count = S.account.counter;
+    html = S.account.notes.map((n) => '<div class="hint">' + esc(n) + "</div>").join("");
+  } catch (e) {
+    if (!e.code) throw e;
+    html = '<div class="err">No codes: ' + esc(e.message) + ".</div>";
+  }
+  el("secretMsg").innerHTML = html;
+  el("face").classList.toggle("hidden", !S.account);
+  el("nextCount").classList.toggle("hidden", !S.account || S.account.type !== "hotp");
+  resetServer();
+}
+
+function resetServer() {
+  S.server = E.newServer(); S.shown = "";
+  el("answer").innerHTML = ""; el("codeIn").value = "";
+  tick();
+}
+
+const clock = (s) => Math.ceil(s) >= 60 ? Math.floor(Math.ceil(s) / 60) + " min " + Math.ceil(s) % 60 + " s" : Math.ceil(s) + " s";
+
+// Runs four times a second. Codes are only worked out again when a step changes.
+function tick() {
+  const a = S.account, skew = Number(el("skew").value), counting = Boolean(a) && a.type === "hotp";
+  el("skewOut").textContent = skew === 0 ? "correct" : Math.abs(skew) + " s " + (skew > 0 ? "fast" : "slow");
+  for (const id of ["codeIn", "check", "wrong", "win", "rule", "send"]) el(id).disabled = !a || counting;
+  if (!a) { el("tSteps").innerHTML = ""; return; }
+  const t = nowServer(), rule = ruleNow();
+  const key = [a.secret, a.alg, a.digits, a.period, counting ? "c" + S.count : E.stepAt(nowPhone(), a.period), E.stepAt(t, a.period), el("win").value, S.server.last].join();
+  if (key !== S.shown) { S.shown = key; drawCodes(counting, t, rule); }
+  const left = (E.stepAt(nowPhone(), a.period) + 1) * a.period - nowPhone(), low = !counting && left <= 5;
+  el("barFill").style.width = (counting ? 100 : left / a.period * 100).toFixed(1) + "%";
+  el("code").className = low ? "code low" : "code";
+  el("barFill").className = low ? "low" : "";
+  el("left").textContent = counting ? "This kind of code changes when you ask for the next one, not with time. Counter " + comma(S.count) + "." : Math.ceil(left) + " s left, then " + S.next;
+  const wait = S.server.until - t, label = el("lockLeft");
+  if (label && wait > 0) label.textContent = clock(wait);
+  else if (label) el("answer").innerHTML = say("off", "Open again.", "You can try another code now.");
+}
+
+function drawCodes(counting, t, rule) {
+  const a = S.account, phone = phoneCode();
+  el("who").innerHTML = "<b>" + esc(a.issuer || "No name given") + "</b>" + (a.account ? " &middot; " + esc(a.account) : "") + "<br>" +
+    NAME[a.alg] + " &middot; " + a.digits + " digits &middot; " + (counting ? "counter" : a.period + " seconds") + " &middot; a secret of " + many(a.key.length, "byte");
+  el("code").textContent = group(phone.code);
+  if (counting) { el("tSteps").innerHTML = '<tr><td class="l">The server on this page checks time-based codes only.</td></tr>'; return; }
+  S.next = group(E.hotp(a.key, phone.step + 1, a.alg, a.digits));
+  const here = E.stepAt(t, a.period), rows = [];
+  for (let d = -3; d <= 3; d++) {
+    const step = here + d, inside = -d <= rule.back && d <= rule.ahead, used = step <= S.server.last;
+    rows.push({ cls: step === phone.step ? "here" : "", cells: [
+      d === 0 ? "now" : (d > 0 ? "+" : "&minus;") + Math.abs(d),
+      '<span class="mono">' + new Date(step * a.period * 1000).toTimeString().slice(0, 8) + "</span>",
+      '<span class="mono">' + group(E.hotp(a.key, step, a.alg, a.digits)) + "</span>",
+      (inside ? used ? pill("amb", "used up") : pill("good", "accepted") : pill("off", d < 0 ? "too old" : "too early")) + (step === phone.step ? " &larr; phone" : "")] });
+  }
+  table("tSteps", [{ l: "step" }, { l: "starts at" }, { l: "code" }, { l: "" }], rows);
+}
+
+const say = (kind, head, text) => '<div class="ans ' + kind + '"><b>' + head + "</b> " + text + "</div>";
+function check(typed, seconds) {
+  const rule = ruleNow(), t = nowServer(), r = E.submit(S.server, S.account, rule, typed, t), s = r.server;
+  S.server = s;
+  const wait = '<span id="lockLeft">' + clock(s.until - t) + "</span>";
+  const after = s.off ? "That was number " + rule.cap + ", so this account is switched off."
+    : s.until > t ? "Locked for " + wait + ". Until then even the right code is refused."
+    : rule.cap ? "That is " + s.fails + " of " + rule.cap + "." : rule.tries - s.fails + (rule.tries - s.fails === 1 ? " try" : " tries") + " left.";
+  let html = r.reason === "ok" ? say("good", "Accepted.", r.drift === 0 ? "The code is for the current step." : r.drift < 0 ? "The code is " + many(-r.drift, "step") + " old, and the window allows that." : "The code is " + many(r.drift, "step") + " early, so the phone's clock is fast.")
+    : r.reason === "format" ? say("off", "Not a code.", "Type " + S.account.digits + " digits. This did not cost a try.")
+    : r.reason === "locked" ? say("bad", "Locked.", "The code was not even looked at. " + wait + " to go.")
+    : r.reason === "off" ? say("bad", "Switched off.", "Only a reset helps now.")
+    : r.reason === "used" ? say("amb", "Refused.", "This code is right, but it or a newer one was already used. " + after)
+    : say("bad", "Wrong code.", after);
+  const q = seconds ? E.typing(Math.max(0.1, Math.round(seconds * 10) / 10), S.account.period) : null;
+  if (q) html += '<p class="note">You took ' + seconds.toFixed(1) + " seconds to type it. At that speed the code changes under you " + pct(q.late) + " of the time.</p>";
+  el("answer").innerHTML = html;
+  tick();
+}
+
+// ---------------------------------------------------------------- the guesser
+function guessRule() {
+  const r = Object.assign({}, RULES[el("gRule").value]), custom = el("gRule").value === "0";
+  el("gNums").classList.toggle("hidden", !custom);
+  if (custom) {
+    const clamp = (id, low, high) => Math.min(high, Math.max(low, Math.floor(Number(el(id).value)) || low));
+    r.tries = clamp("gTries", 1, 1000); r.wait = clamp("gWait", 1, 1440) * 60;
+  }
+  return r;
+}
+let curve = null;
+function drawGuess() {
+  const win = WINDOWS[el("gWin").value], digits = Number(el("gDig").value);
+  const r = E.risk(guessRule(), { back: win.back, ahead: win.ahead, digits }), half = r.chance.findIndex((x) => x >= 0.5);
+  curve = r.chance;
+  el("gHero").innerHTML = "<b>" + pct(curve[365]) + "</b> after a year";
+  table("tGuess", [{ l: "" }, ""], [
+    ["guesses in a year", comma(r.guesses)],
+    ["codes that count as right at any moment", win.back + win.ahead + 1],
+    ["chance after one day", pct(curve[1])],
+    ["chance after 30 days", pct(curve[30])],
+    ["more likely in than not", half < 0 ? "not within a year" : "on day " + half]
+  ]);
+  drawChart();
+}
+
+// One line, one axis from 0 to 100%. The table next to it repeats the main values.
+function drawChart() {
+  const box = el("chart"), W = Math.max(260, box.clientWidth), H = 230, L = 44, R = 12, T = 10, B = 28;
+  const x = (d) => L + d / 365 * (W - L - R), y = (p) => T + (1 - p) * (H - T - B);
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((p) => '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(p) + '" y2="' + y(p) + '" stroke="#e2e8f0"/><text x="' + (L - 8) + '" y="' + (y(p) + 4) + '" text-anchor="end">' + p * 100 + "%</text>").join("");
+  const days = [0, 90, 180, 270, 365].map((d) => '<text x="' + x(d) + '" y="' + (H - 8) + '" text-anchor="' + (d === 365 ? "end" : d ? "middle" : "start") + '">' + (d === 0 ? "day 0" : d) + "</text>").join("");
+  box.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" tabindex="0" aria-label="Chance that the guesser is in, from day 0 to day 365. It ends at ' + pct(curve[365]) + '.">' +
+    grid + days + '<path d="' + curve.map((p, d) => (d ? "L" : "M") + x(d).toFixed(1) + " " + y(p).toFixed(1)).join("") + '" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-linejoin="round"/>' +
+    '<g id="hair" visibility="hidden"><line y1="' + T + '" y2="' + y(0) + '" stroke="#94a3b8"/><circle r="4.5" fill="#1d4ed8" stroke="#fff" stroke-width="2"/></g></svg><div id="tip" class="tip hidden"></div>';
+  const svg = box.firstChild, hair = el("hair"), tip = el("tip");
+  let at = 365;
+  const show = (d) => {
+    at = Math.min(365, Math.max(0, Math.round(d)));
+    hair.setAttribute("visibility", "visible"); hair.setAttribute("transform", "translate(" + x(at) + " 0)");
+    hair.lastChild.setAttribute("cy", y(curve[at]));
+    tip.classList.remove("hidden"); tip.textContent = pct(curve[at]) + " by day " + at;
+    tip.style.left = Math.min(W - 140, Math.max(L, x(at) - 60)) + "px"; tip.style.top = Math.max(0, y(curve[at]) - 42) + "px";
+  };
+  const hide = () => { hair.setAttribute("visibility", "hidden"); tip.classList.add("hidden"); };
+  svg.addEventListener("pointermove", (e) => show((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R) * 365));
+  svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide); svg.addEventListener("focus", () => show(at));
+  svg.addEventListener("keydown", (e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { e.preventDefault(); show(at + d); } });
+}
+
+options("preset", PRESETS.map((p) => p[0]), 0);
+options("win", WINDOWS.map((w) => w.name), 2); options("gWin", WINDOWS.map((w) => w.name), 2);
+options("rule", RULES.map((r) => r.name), 0); options("gRule", RULES.map((r) => r.name), 0);
+el("secretIn").value = DEMO;
+el("preset").addEventListener("change", () => { el("secretIn").value = PRESETS[el("preset").value][1]; readSecret(); });
+el("secretIn").addEventListener("input", readSecret);
+el("fresh").addEventListener("click", () => { el("secretIn").value = E.base32Encode(crypto.getRandomValues(new Uint8Array(20))).replace(/(....)(?=.)/g, "$1 "); readSecret(); });
+el("skew").addEventListener("input", tick);
+el("win").addEventListener("change", tick);
+el("rule").addEventListener("change", resetServer);
+el("reset").addEventListener("click", resetServer);
+el("nextCount").addEventListener("click", () => { S.count += 1; tick(); });
+el("send").addEventListener("click", () => { const c = phoneCode().code; el("codeIn").value = c; check(c); });
+el("wrong").addEventListener("click", () => {                       // a code that no step near now has
+  const a = S.account, near = new Set(), here = E.stepAt(nowServer(), a.period);
+  for (let d = -9; d <= 9; d++) near.add(E.hotp(a.key, here + d, a.alg, a.digits));
+  let c; do c = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10 ** a.digits).padStart(a.digits, "0"); while (near.has(c));
+  el("codeIn").value = c; check(c);
+});
+el("codeIn").addEventListener("input", (e) => { if (e.target.value.length === 1 && e.inputType === "insertText") S.typedAt = performance.now(); if (!e.target.value) S.typedAt = 0; });
+el("tryForm").addEventListener("submit", (e) => { e.preventDefault(); check(el("codeIn").value, S.typedAt ? (performance.now() - S.typedAt) / 1000 : 0); S.typedAt = 0; el("codeIn").select(); });
+el("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(phoneCode().code); el("copied").textContent = "Copied."; } catch (e) { el("copied").textContent = "The browser did not allow it."; }
+  setTimeout(() => { el("copied").textContent = ""; }, 1500);
+});
+for (const id of ["gRule", "gTries", "gWait", "gWin", "gDig"]) el(id).addEventListener("input", drawGuess);
+window.addEventListener("resize", () => { if (!el("look").classList.contains("hidden")) drawChart(); });
+readSecret(); drawGuess(); setInterval(tick, 250);
+
+// ------------------------------------------------------- tables and live numbers
+const CLAIMS = {};
+const VECTORS = HOTP_VECTORS.map((want, n) => ({ alg: "SHA1", key: rep(20), step: n, digits: 6, want }))
+  .concat(TOTP_VECTORS.flatMap(([t, ...codes]) => codes.map((want, i) => ({ alg: ALGS[i], key: rep([20, 32, 64][i]), time: t, step: E.stepAt(t, 30), digits: 8, want }))));
+const readAt = (mac, offset, digits, top) => String(((mac[offset] & top) * 16777216 + mac[offset + 1] * 65536 + mac[offset + 2] * 256 + mac[offset + 3]) % 10 ** digits).padStart(digits, "0");
+const macOf = (v) => E.hmac(v.alg, v.key, E.counterBytes(v.step));
+const BUGS = [
+  ["The 20-byte secret for all three hashes, as the RFC's text says", (v) => E.hotp(rep(20), v.step, v.alg, v.digits)],
+  ["Offset taken from byte 19 instead of the last byte", (v) => { const m = macOf(v); return readAt(m, m[19] & 15, v.digits, 127); }],
+  ["Top bit left in", (v) => { const m = macOf(v); return readAt(m, m[m.length - 1] & 15, v.digits, 255); }],
+  ["Step rounded to the nearest instead of down", (v) => E.hotp(v.key, v.time ? Math.round(v.time / 30) : v.step, v.alg, v.digits)],
+  ["Seconds kept in a signed 32-bit number", (v) => E.hotp(v.key, v.time ? E.stepAt(v.time | 0, 30) : v.step, v.alg, v.digits)],
+  ["Zeros at the front lost", (v) => String(Number(E.hotp(v.key, v.step, v.alg, v.digits)))],
+  ["Step number cut to 32 bits", (v) => E.hotp(v.key, v.step % 4294967296, v.alg, v.digits)],
+  ["A secret longer than a block cut off instead of hashed", (v) => E.hotp(v.key.slice(0, E.HASH[v.alg].block), v.step, v.alg, v.digits)]
+];
+const PAGE_RULES = [
+  ["3 tries every 30 seconds", RULES[3], WINDOWS[2]],
+  ["the same, accepting 17 codes", RULES[3], WINDOWS[4]],
+  ["5 wrong, then locked for 15 minutes", RULES[0], WINDOWS[2]],
+  ["the same, this step only", RULES[0], WINDOWS[0]],
+  ["wait 5 seconds longer after each wrong code", RULES[1], WINDOWS[2]],
+  ["the same, but the owner logs in daily and clears the count", { grow: 5, reset: 86400 }, WINDOWS[2]],
+  ["off after 100 wrong in a row", RULES[2], WINDOWS[2]],
+  ["the same, but the owner logs in daily and clears the count", { cap: 100, reset: 86400 }, WINDOWS[2]]
+];
+
+async function understand() {
+  const demo = ascii(DEMO_TEXT), noon = Date.UTC(2027, 0, 1, 12) / 1000;
+  const mono = (s) => '<span class="mono">' + s + "</span>";
+  table("tIdea", [{ l: "clock (UTC)" }, "seconds since 1970", "step", { l: "code" }], [0, 29, 30, 59, 60].map((d) =>
+    ["1 January 2027, " + new Date((noon + d) * 1000).toISOString().slice(11, 19), comma(noon + d), comma(E.stepAt(noon + d, 30)), mono(group(E.totp({ key: demo }, noon + d).code))]));
+
+  // step 2
+  const five = demo.slice(0, 5), bits = [...five].map((b) => b.toString(2).padStart(8, "0")).join(""), letters = E.base32Encode(five);
+  table("tB32", [{ l: "the first five bytes" }, { l: "the same 40 bits, in fives" }, { l: "letters" }], [[code(DEMO_TEXT.slice(0, 5)) + " = " + mono(hex(five).match(/../g).join(" ")), mono(bits.match(/.{5}/g).join(" ")), mono(letters)]]);
+  table("tB32err", [{ l: "typed" }, { l: "what this page says" }], ["mrsx mnby", "MRSXMNB0", "MRSXMN1Y", "MRSXMNBYE", "MY", "MZ"].map((s) => {
+    try { const a = E.base32Decode(s); return [code(s), pill("good", "ok") + " " + many(a.bytes.length, "byte") + (a.spare ? ", but the last letter has bits left over, so it may have been cut off" : "")]; }
+    catch (e) { return [code(s), pill("bad", "error") + " " + esc(e.message) + (e.at < s.length ? ", at character " + (e.at + 1) : "")]; }
+  }));
+  await pause();
+
+  // step 3
+  table("tHash", [{ l: "hash" }, "block", "rounds", "fingerprint", { l: "HMAC of the demo secret and the step at noon" }, { l: "code" }], ALGS.map((a, i) => {
+    const m = E.hmac(a, demo, E.counterBytes(E.stepAt(noon, 30))), h = E.HASH[a];
+    return [NAME[a], h.block + " bytes", [80, 64, 80][i], h.bytes + " bytes", mono(hex(m).slice(0, 24) + "&hellip;"), mono(group(E.truncate(m, 6).code))];
+  }));
+
+  // step 4
+  const mac = unhex(MAC_EXAMPLE), cut = E.truncate(mac, 6);
+  el("macBytes").innerHTML = [...mac].map((b, i) => '<span class="' + (i === 19 ? "last" : i >= cut.offset && i < cut.offset + 4 ? "take" : "") + '"><i>' + i + "</i>" + b.toString(16).padStart(2, "0") + "</span>").join("");
+  table("tTrunc", [{ l: "" }, { l: "" }], [
+    ["the last byte", code(hex(mac.slice(19))) + ", and its last four bits say " + cut.offset],
+    ["four bytes from there", code(hex(mac.slice(cut.offset, cut.offset + 4)))],
+    ["top bit removed", code(cut.number.toString(16)) + " (it was 0 already)"],
+    ["as a number", comma(cut.number)],
+    ["the last six digits", '<b class="mono">' + cut.code + "</b>"]
+  ]);
+  await pause();
+
+  // step 5
+  let one = 0, three = 0;
+  const vec = [];
+  for (const [t, ...want] of TOTP_VECTORS) {
+    const row = [mono(t), '<span style="white-space:nowrap">' + new Date(t * 1000).toISOString().slice(0, 10) + "</span>"];
+    want.forEach((w, i) => {
+      const own = E.totp({ key: rep([20, 32, 64][i]), alg: ALGS[i], digits: 8 }, t).code, short = E.totp({ key: rep(20), alg: ALGS[i], digits: 8 }, t).code;
+      one += short === w; three += own === w;
+      row.push(mono(w));
+      if (i) row.push('<span class="mono ' + (short === w ? "ok" : "warn") + '">' + short + "</span>");
+    });
+    vec.push(row);
+    await pause();
+  }
+  table("tVec", [{ l: "seconds" }, { l: "date" }, "SHA-1, as printed", "SHA-256, as printed", "with the 20-byte secret", "SHA-512, as printed", "with the 20-byte secret"], vec);
+  Object.assign(CLAIMS, { seedOne: String(one), seedThree: String(three), vecs: String(VECTORS.length) });
+
+  // step 6
+  const bugs = [];
+  for (const [name, f] of BUGS) {
+    let n = 0;
+    for (const v of VECTORS) n += f(v) === v.want;
+    bugs.push({ cls: n === VECTORS.length ? "here" : "", n, cells: [name, n + " of " + VECTORS.length, n === VECTORS.length ? pill("bad", "not noticed") : pill("good", "caught")] });
+    await pause();
+  }
+  table("tBugs", [{ l: "mistake" }, "still right", { l: "" }], bugs);
+  CLAIMS.bugList = bugs.map((b) => b.n).join();
+  CLAIMS.year32 = String(new Date(30 * 4294967296 * 1000).getUTCFullYear());
+
+  // step 7
+  const six = E.spread(6), ten = E.spread(10);
+  Object.assign(CLAIMS, { lastLikely: String(six.extra - 1), likely: comma(six.each + 1), rest: comma(six.each), oneIn: comma(Math.round(1 / six.best)), tenDead: ((1 - 2147483648 / ten.codes) * 100).toFixed(1) + "%" });
+  table("tBias", ["digits", "likelier codes", "numbers behind each", "other codes", "numbers behind each", "best guess is right", "better than an even spread by"], [6, 7, 8, 9].map((d) => {
+    const s = E.spread(d);
+    return [d, comma(s.extra), comma(s.each + 1), comma(s.codes - s.extra), comma(s.each), "1 in " + comma(Math.round(1 / s.best)), pct(s.best * s.codes - 1)];
+  }));
+
+  // step 8
+  const W4 = WINDOWS.slice(0, 4);
+  table("tAcc", [{ l: "what happens" }, "behind by"].concat(W4.map((w) => w.name)), [
+    ["clocks agree, typed in 5 s", 5], ["clocks agree, typed in 10 s", 10], ["clocks agree, typed in 30 s", 30],
+    ["phone 20 s fast, typed in 10 s", -10], ["phone 45 s fast, typed in 10 s", -35], ["phone 20 s slow, typed in 10 s", 30], ["phone 45 s slow, typed in 10 s", 55]
+  ].map(([name, lag]) => [name, (lag < 0 ? "&minus;" : "") + Math.abs(lag) + " s"].concat(W4.map((w) => { const p = E.accepted(lag, w); return p === 1 ? '<span class="ok">100%</span>' : p === 0 ? '<span class="warn">0%</span>' : pct(p); }))));
+  CLAIMS.at89 = (E.accepted(89, { back: 2, ahead: 0 }) * 100).toFixed(1) + "%"; CLAIMS.at90 = E.accepted(90, { back: 2, ahead: 0 }) * 100 + "%";
+
+  // step 9: the same four attempts at two servers
+  const acc = { key: demo, digits: 6, period: 30, alg: "SHA1" }, rule = Object.assign({}, RULES[0], WINDOWS[2]);
+  const first = E.totp(acc, noon).code, second = E.totp(acc, noon + 30).code;
+  let server = E.newServer(), lastCode = null;
+  table("tOnce", [{ l: "time" }, { l: "typed" }, { l: "a server that stores the last code" }, { l: "this page, storing the step" }], [[5, first], [12, first], [34, second], [41, first]].map(([d, c], i) => {
+    const r = E.submit(server, acc, rule, c, noon + d), again = i === 1 || i === 3;
+    server = r.server;
+    const naive = c !== lastCode && E.submit(E.newServer(), acc, rule, c, noon + d).ok;
+    if (naive) lastCode = c;
+    const show = (ok) => ok ? pill(again ? "bad" : "good", "accepted") : pill("off", "refused");
+    return { cls: i === 3 ? "here" : "", cells: ["12:00:" + String(d).padStart(2, "0"), mono(group(c)) + (again ? " again" : ""), show(naive), show(r.ok)] };
+  }));
+  CLAIMS.once = [...document.querySelectorAll("#tOnce .pill")].map((x) => x.textContent[0]).join("");
+  await pause();
+
+  // step 10, one rule at a time so that the page stays responsive
+  const rows = [], R = [];
+  for (const [name, r, w] of PAGE_RULES) {
+    const x = E.risk(r, { back: w.back, ahead: w.ahead }), half = x.chance.findIndex((c) => c >= 0.5);
+    R.push(x);
+    rows.push({ cls: R.length === 3 ? "here" : "", cells: [name, w.back + w.ahead + 1, comma(x.guesses), pct(x.chance[1]), pct(x.chance[365]), half < 0 ? "not in a year" : "day " + half] });
+    await pause();
+  }
+  table("tRules", [{ l: "rule" }, "codes accepted", "guesses in a year", "chance after a day", "chance after a year", "more likely in than not"], rows);
+  const fix = (x, n) => (x * 100).toFixed(n) + "%";
+  Object.assign(CLAIMS, { perDay: String(R[2].guesses / 365), lockYear: fix(R[2].chance[365], 1), lockYear0: fix(R[3].chance[365], 1), growYear: fix(R[4].chance[365], 2), growReset: fix(R[5].chance[365], 1), capYear: fix(R[6].chance[365], 2), resetYear: fix(R[7].chance[365], 1),
+    perThousand: (1000 * R[2].chance[1]).toFixed(1), oasis: fix(1 - 0.97 ** 24, 1), rounded: Math.round(R[2].chance[365] * 100) + "%" });
+
+  // step 11
+  const T = E.typing(10);
+  Object.assign(CLAIMS, { late10: fix(T.late, 1), lost10: fix(T.lost, 1), retype10: T.retype.toFixed(1), wait10: T.wait.toFixed(1) });
+  table("tType", ["typing takes", "code changes first", "typing thrown away", "retyping costs", "waiting first costs", "lost if the step before counts"], [3, 5, 10, 15, 20].map((s) => {
+    const q = E.typing(s);
+    return { cls: s === 10 ? "here" : "", cells: [s + " s", fix(q.late, 1), fix(q.lost, 1), q.retype.toFixed(1) + " s a login", q.wait.toFixed(1) + " s a login", pct(1 - E.accepted(s, { back: 1, ahead: 0 }))] };
+  }));
+}
+
+document.querySelectorAll("pre[data-fn]").forEach((p) => {
+  const src = String(E[p.dataset.fn]).split("\n"), deep = Math.min(...src.slice(1).filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length));
+  p.textContent = [src[0], ...src.slice(1).map((l) => l.slice(deep))].join("\n");
+});
+
+// --------------------------------------------------------------- self-check
+async function selfCheck() {
+  const out = [], tests = [], t = (label, fn, detail = "") => tests.push([label, fn, detail]);
+  const throws = (f, code, where) => { try { f(); } catch (e) { return e.code === code && (where === undefined || e.at === where); } return false; };
+  const bytes = (s) => { const m = /^((?:[0-9a-f]{2})+)\*(\d+)$/.exec(s); return m ? unhex(m[1].repeat(Number(m[2]))) : ascii(s); };
+  const K = rep(20), acc = { key: ascii(DEMO_TEXT), digits: 6, period: 30, alg: "SHA1" }, T0 = 1700000000;
+  const rule = (r, w) => Object.assign({}, RULES[r], WINDOWS[w]), codeAt = (s) => E.hotp(acc.key, s);
+  const bad = (now) => { const near = [-2, -1, 0, 1, 2].map((d) => codeAt(E.stepAt(now, 30) + d)); let n = 0; while (near.includes(String(n).padStart(6, "0"))) n++; return String(n).padStart(6, "0"); };
+  const webCrypto = Boolean(globalThis.crypto && crypto.subtle);
+
+  t("the seven Base32 values in RFC 4648 decode and encode", () => [["", ""], ["f", "MY======"], ["fo", "MZXQ===="], ["foo", "MZXW6==="], ["foob", "MZXW6YQ="], ["fooba", "MZXW6YTB"], ["foobar", "MZXW6YTBOI======"]].every(([p, c]) => hex(E.base32Decode(c).bytes) === hex(ascii(p)) && E.base32Encode(ascii(p)) === c.replace(/=/g, "")));
+  t("0, 1, 8, 9, a dotless i and a long s are refused, with their position", () => ["0", "1", "8", "9", "ı", "ſ", "!"].every((c) => throws(() => E.base32Decode("MRSX" + c + "NBY"), "NOT_BASE32", 4)));
+  t("1, 3 or 6 letters are refused; 2, 4, 5, 7 and 8 are read", () => [1, 2, 3, 4, 5, 6, 7, 8].every((n) => throws(() => E.base32Decode("A".repeat(n)), "LENGTH") === [1, 3, 6].includes(n)));
+  t("SHA-1 of \"abc\" as printed in RFC 3174", () => hex(E.sha1(ascii("abc"))) === "a9993e364706816aba3e25717850c26c9cd0d89d");
+  t("SHA-256 and SHA-512 of \"abc\" as printed in RFC 6234", () => hex(E.sha2(256, ascii("abc"))).startsWith("ba7816bf8f01cfea4141") && hex(E.sha2(512, ascii("abc"))).startsWith("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea2"));
+  t("the constants that are worked out equal the printed ones", () => [[2, 3, "428a2f98d728ae22"], [311, 3, "c67178f2e372532b"], [409, 3, "6c44198c4a475817"], [2, 2, "6a09e667f3bcc908"], [19, 2, "5be0cd19137e2179"]].every(([n, k, want]) => E.rootBits(n, k).toString(16).padStart(16, "0") === want), "first and last of each list");
+  ALGS.forEach((a, i) => t("HMAC with " + NAME[a] + " gives the values in RFC " + (i ? "4231" : "2202") + ", long keys included", () => HMAC_VECTORS.every(([k, m, ...want]) => want[i] === null || hex(E.hmac(a, bytes(k), bytes(m))).startsWith(want[i])), HMAC_VECTORS.filter((v) => v[2 + i]).length + " cases"));
+  t("the same HMACs as your browser's own, on random keys and messages", async () => {
+    const r = E.prng(8601);
+    if (webCrypto) for (let n = 0; n < 24; n++) for (const a of ALGS) {
+      const key = Uint8Array.from({ length: 1 + Math.floor(r() * 160) }, () => r() * 256), msg = Uint8Array.from({ length: Math.floor(r() * 90) }, () => r() * 256);
+      const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: NAME[a] }, false, ["sign"]);
+      if (hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, msg))) !== hex(E.hmac(a, key, msg))) return false;
+    }
+    return true;
+  }, webCrypto ? "72 random cases, seed 8601" : "this browser hides its own HMAC on this address, so nothing was compared");
+  t("the ten HMACs and ten codes in RFC 4226", () => HOTP_VECTORS.every((c, n) => hex(E.hmac("SHA1", K, E.counterBytes(n))) === HOTP_MACS[n] && E.hotp(K, n) === c));
+  t("the worked example in RFC 4226 ends at 872921", () => { const r = E.truncate(unhex(MAC_EXAMPLE), 6); return r.offset === 10 && r.number === 0x50ef7f19 && r.code === "872921"; });
+  t("all 18 codes in RFC 6238, with secrets of 20, 32 and 64 bytes", () => VECTORS.slice(10).every((v) => E.totp({ key: v.key, alg: v.alg, digits: 8 }, v.time).code === v.want));
+  t("one 20-byte secret for everything gives 6 of the 18", () => CLAIMS.seedOne === "6" && CLAIMS.seedThree === "18");
+  t("two of the eight mistakes get through all 28 published codes", () => { const n = CLAIMS.bugList.split(",").map(Number); return n.filter((x) => x === 28).length === 2 && n.filter((x) => x === 27).length === 1 && n.length === 8; }, "still right: " + CLAIMS.bugList);
+  t("a counter above 32 bits keeps its high bytes", () => hex(E.counterBytes(2 ** 40 + 5)) === "0000010000000005" && E.hotp(K, 2 ** 32) !== E.hotp(K, 0));
+  t("the demo address is read, and its secret spells the demo words", () => { const a = E.parseUri(DEMO); return a.issuer === "Example Shop" && a.account === "asha@example.com" && String.fromCharCode(...a.key) === DEMO_TEXT && a.digits === 6 && a.period === 30 && a.notes.length === 0; });
+  t("algorithm, digits, period and an encoded colon are read", () => { const a = E.parseUri("otpauth://totp/Big%20Co%3A%20asha?secret=" + demoSecret + "&algorithm=sha512&digits=8&period=60"); return a.issuer === "Big Co" && a.account === "asha" && a.alg === "SHA512" && a.digits === 8 && a.period === 60 && a.notes.length === 1; });
+  t("bad addresses get a reason, not a code", () => [["", "EMPTY"], ["https://example.com", "SCHEME"], ["otpauth://steam/x?secret=MRSXMNBY", "TYPE"], ["otpauth://totp/x?issuer=y", "NO_SECRET"], ["otpauth://totp/x?secret=MRSXMNBY&digits=5", "RANGE"], ["otpauth://totp/x?secret=MRSXMNBY&period=0", "RANGE"], ["otpauth://totp/x?secret=MRSXMNBY&algorithm=MD5", "ALGORITHM"], ["otpauth://hotp/x?secret=MRSXMNBY", "NO_COUNTER"], ["otpauth://totp/x?secret=MRSXMNBY&secret=MRSXMNBY", "TWICE"], ["otpauth://totp/%zz?secret=MRSXMNBY", "ESCAPE"], ["MRSX0NBY", "NOT_BASE32"]].every(([s, c]) => throws(() => E.parseUri(s), c)), "11 kinds");
+  t("the window accepts one step either side and nothing further", () => [-2, -1, 0, 1, 2].map((d) => E.submit(E.newServer(), acc, rule(0, 2), codeAt(E.stepAt(T0, 30) + d), T0)).map((r) => r.ok ? r.drift : "x").join() === "x,-1,0,1,x");
+  t("a code works once, and older ones stop working with it", () => { const here = E.stepAt(T0, 30), a = E.submit(E.newServer(), acc, rule(0, 2), codeAt(here), T0), next = (d) => E.submit(a.server, acc, rule(0, 2), codeAt(here + d), T0 + 1); return a.ok && next(0).reason === "used" && next(-1).reason === "used" && next(1).ok; });
+  t("storing only the last code lets an old one back in, storing the step does not", () => CLAIMS.once === "aarraaar");
+  t("five wrong codes lock for 15 minutes, and the right one is refused meanwhile", () => { let s = E.newServer(); const w = bad(T0), good = (n) => E.submit(s, acc, rule(0, 2), E.totp(acc, n).code, n); for (let i = 0; i < 5; i++) s = E.submit(s, acc, rule(0, 2), w, T0 + i).server; return s.until === T0 + 904 && good(T0 + 903).reason === "locked" && good(T0 + 904).ok; });
+  t("the growing wait is 5, 10, 15 seconds", () => { let s = E.newServer(), now = T0; const gaps = []; for (let i = 0; i < 3; i++) { s = E.submit(s, acc, rule(1, 2), bad(now), now).server; gaps.push(s.until - now); now = s.until; } return gaps.join() === "5,10,15"; });
+  t("the hard limit switches off at 100, and something that is not a code costs nothing", () => { const go = (s, c) => E.submit(s, acc, rule(2, 2), c, T0), s = go({ fails: 98, until: 0, off: false, last: -1 }, "12 34").server, a = go(s, bad(T0)).server, b = go(a, bad(T0)).server; return s.fails === 98 && !a.off && b.off && go(b, codeAt(E.stepAt(T0, 30))).reason === "off"; });
+  t("six hours of guessing at the server give as many guesses as the formula counts", () => [0, 1].every((i) => {
+    const start = T0 - T0 % 30;
+    let s = E.newServer(), now = start, n = 0, want = 0;
+    while (now < start + 21600) { if (now < s.until) { now = s.until; continue; } s = E.submit(s, acc, rule(i, 0), bad(now), now).server; n += 1; }
+    E.attack(RULES[i], 21600, (_, k) => { want += k; });
+    return n === want && n > 90;
+  }), "the 15 minute lock and the growing wait");
+  t("the spread of codes is the one printed in RFC 4226", () => { const s = E.spread(6); return s.each === 2147 && s.extra === 483648 && (s.best * 1e6).toFixed(8) === "1.00024045" && (2147 / 2147483648 * 1e6).toFixed(8) === "0.99977478"; });
+  t("one burst of 100 guesses matches Proposition 1 of RFC 4226", () => Math.abs(E.risk({ cap: 100 }, {}, 1).chance[1] - (1 - (1 - 100 * 2148 / 2147483648) ** 3)) < 1e-15);
+  t("in a world of one-digit codes, trying all 10,000 cases gives the same chance", () => {
+    const w = (c) => c < 8 ? 214748365 : 214748364, N = 2147483648;       // two guesses, half a day apart, each compared with three of four codes
+    let p = 0;
+    for (let n = 0; n < 10000; n++) { const c = [n % 10, Math.floor(n / 10) % 10, Math.floor(n / 100) % 10, Math.floor(n / 1000)]; if (c.slice(0, 3).includes(0) || c.slice(1, 4).includes(1)) p += c.reduce((m, x) => m * w(x) / N, 1); }
+    return Math.abs(p - E.risk({ tries: 1, wait: 43200 }, { period: 43200, digits: 1 }, 1).chance[1]) < 1e-12;
+  });
+  t("the share of accepted codes matches trying all 30 starting seconds", () => [-61, -40, -10, 0, 17, 30, 55, 60, 89, 90].every((lag) => WINDOWS.slice(0, 4).every((w) => { let n = 0; for (let s = 0; s < 30; s++) { const k = E.stepAt(s + 3000 + lag, 30) - E.stepAt(s + 3000, 30); n += k <= w.back && -k <= w.ahead; } return Math.abs(n / 30 - E.accepted(lag, w)) < 1e-12; })));
+  t("for a typist who needs d seconds, up to half a step, the loss is d / (30 + d) and waiting costs d&sup2; / 60", () => [1, 2.5, 5, 10, 14.9, 15].every((d) => { const q = E.typing(d); return Math.abs(q.lost - d / (30 + d)) < 1e-12 && Math.abs(q.wait - d * d / 60) < 1e-12 && Math.abs(q.retype - d * d / 30) < 1e-12; }));
+  t("the examples in the list do what their names say", () => PRESETS.slice(0, 5).every(([, s]) => E.parseUri(s).key.length > 0) && throws(() => E.parseUri(PRESETS[5][1]), "NOT_BASE32", 9));
+  t("every live number in the text equals the value computed on this load", () => [...document.querySelectorAll("[data-n]")].every((x) => x.textContent === CLAIMS[x.dataset.n]), document.querySelectorAll("[data-n]").length + " places");
+  t("the title and the heading quote the computed chance", () => document.title.includes("a " + CLAIMS.rounded + " chance in a year") && document.querySelector("h1").textContent.includes("a " + CLAIMS.rounded + " chance in a year") && CLAIMS.lockYear === pct(E.risk(RULES[0]).chance[365]));
+
+  let wrong = 0;
+  for (const [label, fn, detail] of tests) {
+    await pause();
+    let pass = false, note = detail;
+    try { pass = await fn() === true; } catch (e) { note = "threw: " + e.message; }
+    if (!pass) { wrong += 1; console.error("self-check failed: " + label + " " + note); }
+    out.push('<div><span class="' + (pass ? "ok" : "warn") + '">' + (pass ? "PASS" : "FAIL") + "</span><span>" + label + '</span><span class="m">' + note + "</span></div>");
+  }
+  const n = tests.length;
+  el("selftest").innerHTML = '<p class="note" style="margin:0 0 8px"><b class="' + (wrong ? "warn" : "ok") + '">' + (wrong ? n + " checks, " + wrong + " FAILED" : n + " checks, all passing") + "</b></p>" + out.join("");
+}
+understand().then(selfCheck);
+</script>
+</body>
+</html>
